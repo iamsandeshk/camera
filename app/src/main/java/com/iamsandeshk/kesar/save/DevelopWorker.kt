@@ -100,7 +100,7 @@ class Darkroom(private val context: Context, private val catalog: FilterCatalog,
         // The sharpest of the first frames leads: closest to the moment the shutter was pressed, least shaken.
         val lead = near.take(3).maxBy { sharpness(it) }; near.remove(lead); near.add(0, lead)
         val notes = StringBuilder()
-        val count = { r: MergeReport -> notes.append("%d photos merged, %.1f used per pixel".format(Locale.US, r.frames, r.used)); Unit }
+        val count = { r: MergeReport -> notes.append(if (r.frames == 1) "only one photo arrived in time" else "%d photos merged, %.1f used per pixel".format(Locale.US, r.frames, r.used)); Unit }
         val m = try { BurstMerge.merge(near, count) } catch (e: OutOfMemoryError) { notes.append("not enough memory to merge; "); BurstMerge.merge(near.take(1), count) }
         for ((z, g) in all.filter { it.zoom >= 1.2f }.groupBy { it.zoom }.toSortedMap()) {
             // The picture is only changed in the last step, so giving up on a lens is safe.

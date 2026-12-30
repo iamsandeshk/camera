@@ -84,6 +84,7 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
     private var settings = Settings()
     private var bound: List<Any?>? = null
     private var turn = 0
+    private var trouble: Job? = null
     var screenFlash: ImageCapture.ScreenFlash? = null
     private val facts = ArrayDeque<FrameFacts>()
     /** Waiting times are multiplied by this; tests on slow emulated cameras raise it. */
@@ -182,7 +183,7 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
             val j = m.getOutputSizes(android.graphics.ImageFormat.JPEG).orEmpty().toList() + m.getHighResolutionOutputSizes(android.graphics.ImageFormat.JPEG).orEmpty()
             CameraUnit.biggest(j.filter { abs(it.width * 3 - it.height * 4) < it.height / 10 })
         }
-        camera = null
+        camera = null; trouble?.cancel()
         for ((c, a, r) in tries) {
             p.unbindAll()
             val cam = try { p.bindToLifecycle(owner, pick, *listOfNotNull(preview(), c, a).toTypedArray()) } catch (e: IllegalArgumentException) { continue }
@@ -206,8 +207,10 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
         cam.cameraInfo.cameraState.removeObservers(owner)
         cam.cameraInfo.cameraState.observe(owner) { s ->
             val err = s.error
-            if (err != null && err.type == androidx.camera.core.CameraState.ErrorType.CRITICAL) fail("The camera stopped. It may be in use by another app or turned off in the phone's privacy settings.")
-            else if (s.type == androidx.camera.core.CameraState.Type.OPEN) _state.update { it.copy(error = null) }
+            if (err != null && err.type == androidx.camera.core.CameraState.ErrorType.CRITICAL) {
+                // CameraX often recovers by itself; the message is for when it does not.
+                if (trouble?.isActive != true) trouble = scope.launch(Dispatchers.Main) { delay(2500 * patience); fail("The camera stopped. It may be in use by another app or turned off in the phone's privacy settings.") }
+            } else if (s.type == androidx.camera.core.CameraState.Type.OPEN) { trouble?.cancel(); _state.update { it.copy(error = null) } }
         }
     }
 

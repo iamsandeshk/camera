@@ -123,7 +123,7 @@ fun PhotoScreen(shell: Shell, id: String) {
                 shell.message?.let { Label(it, Modifier.padding(top = 10.dp), 15.sp, Amber) }
             }
         }
-        if (asking) Ask("Delete this photo?", "The saved ${if (p.exports.size > 1) "${p.exports.size} files" else "file"} and the untouched original will be removed. This cannot be undone.", { asking = false }) {
+        if (asking) Ask("Delete this photo?", "The ${if (p.exports.size > 1) "${p.exports.size} saved files" else "saved file"} and the untouched original will be removed. This cannot be undone.", { asking = false }) {
             asking = false; val n = photos.size; scope.launch(Dispatchers.IO) { shell.library.delete(p.id) }; if (n == 1) shell.screen = Screen.Gallery
         }
     }
