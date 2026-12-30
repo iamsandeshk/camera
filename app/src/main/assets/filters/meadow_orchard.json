@@ -1,0 +1,74 @@
+{
+ "id": "meadow_orchard",
+ "name": "Orchard",
+ "family": "Meadow",
+ "lut": "luts/meadow_orchard.lut",
+ "grade": {
+  "exp": 0.0,
+  "con": 1.08,
+  "sat": 0.72,
+  "sh": [
+   0.03,
+   0.035,
+   0.01
+  ],
+  "hi": [
+   0.02,
+   0.01,
+   -0.06
+  ],
+  "fade": 0.1,
+  "white": 0.92,
+  "hue": {
+   "g": [
+    -6,
+    0.6,
+    -0.02
+   ],
+   "r": [
+    4,
+    1.6,
+    0
+   ],
+   "o": [
+    -4,
+    1.2,
+    0
+   ]
+  }
+ },
+ "effects": {
+  "grain": 0.075,
+  "grainSize": 1.5,
+  "grainColor": 0.3,
+  "halation": 0,
+  "halationColor": [
+   1,
+   0.35,
+   0.12
+  ],
+  "bloom": 0,
+  "bloomThreshold": 0.62,
+  "diffusion": 0,
+  "vignette": 0.25,
+  "vignetteStart": 0.35,
+  "leak": 0,
+  "leakKind": 0,
+  "leakColor": [
+   1,
+   0.5,
+   0.2
+  ],
+  "leakPos": [
+   1,
+   0.3
+  ],
+  "scan": 0,
+  "scanCount": 260,
+  "scanJitter": 0,
+  "chroma": 0,
+  "blur": 0,
+  "blurAngle": 0,
+  "blurMask": 0
+ }
+}

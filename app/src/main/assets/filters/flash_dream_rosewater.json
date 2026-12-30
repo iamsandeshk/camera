@@ -1,0 +1,57 @@
+{
+ "id": "flash_dream_rosewater",
+ "name": "Rosewater",
+ "family": "Flash Dream",
+ "lut": "luts/flash_dream_rosewater.lut",
+ "grade": {
+  "exp": 0.2,
+  "con": 0.88,
+  "sat": 0.8,
+  "tint": 0.13,
+  "sh": [
+   0.045,
+   0.015,
+   0.04
+  ],
+  "hi": [
+   0.05,
+   -0.025,
+   0.01
+  ],
+  "fade": 0.1
+ },
+ "effects": {
+  "grain": 0.02,
+  "grainSize": 1,
+  "grainColor": 0,
+  "halation": 0,
+  "halationColor": [
+   1,
+   0.35,
+   0.12
+  ],
+  "bloom": 0.35,
+  "bloomThreshold": 0.62,
+  "diffusion": 0.85,
+  "vignette": 0,
+  "vignetteStart": 0.35,
+  "leak": 0,
+  "leakKind": 0,
+  "leakColor": [
+   1,
+   0.5,
+   0.2
+  ],
+  "leakPos": [
+   1,
+   0.3
+  ],
+  "scan": 0,
+  "scanCount": 260,
+  "scanJitter": 0,
+  "chroma": 0,
+  "blur": 0,
+  "blurAngle": 0,
+  "blurMask": 0
+ }
+}

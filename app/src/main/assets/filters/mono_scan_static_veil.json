@@ -1,0 +1,50 @@
+{
+ "id": "mono_scan_static_veil",
+ "name": "Static Veil",
+ "family": "Mono Scan",
+ "lut": "luts/mono_scan_static_veil.lut",
+ "grade": {
+  "exp": 0.25,
+  "con": 1.05,
+  "sat": 1,
+  "mono": [
+   0.4,
+   0.45,
+   0.15
+  ]
+ },
+ "effects": {
+  "grain": 0.21,
+  "grainSize": 1.0,
+  "grainColor": 0,
+  "halation": 0,
+  "halationColor": [
+   1,
+   0.35,
+   0.12
+  ],
+  "bloom": 0,
+  "bloomThreshold": 0.62,
+  "diffusion": 0,
+  "vignette": 0,
+  "vignetteStart": 0.35,
+  "leak": 0,
+  "leakKind": 0,
+  "leakColor": [
+   1,
+   0.5,
+   0.2
+  ],
+  "leakPos": [
+   1,
+   0.3
+  ],
+  "scan": 0.3,
+  "scanCount": 210,
+  "scanJitter": 0.012,
+  "chroma": 0,
+  "blur": 0,
+  "blurAngle": 0,
+  "blurMask": 0
+ }
+}

@@ -1,0 +1,79 @@
+{
+ "id": "honey_rose_copper_bloom",
+ "name": "Copper Bloom",
+ "family": "Honey Rose",
+ "lut": "luts/honey_rose_copper_bloom.lut",
+ "grade": {
+  "exp": -0.2,
+  "con": 1.32,
+  "sat": 0.98,
+  "temp": 0.16,
+  "tint": 0.1,
+  "sh": [
+   0.08,
+   0.0,
+   0.02
+  ],
+  "mid": [
+   0.03,
+   -0.01,
+   -0.02
+  ],
+  "hi": [
+   0.04,
+   -0.03,
+   -0.1
+  ],
+  "hue": {
+   "g": [
+    -52,
+    0.6,
+    -0.03
+   ],
+   "y": [
+    -34,
+    1.0,
+    0
+   ],
+   "b": [
+    44,
+    0.7,
+    0
+   ]
+  }
+ },
+ "effects": {
+  "grain": 0.035,
+  "grainSize": 1,
+  "grainColor": 0,
+  "halation": 0.75,
+  "halationColor": [
+   1,
+   0.28,
+   0.18
+  ],
+  "bloom": 0,
+  "bloomThreshold": 0.62,
+  "diffusion": 0.3,
+  "vignette": 0.3,
+  "vignetteStart": 0.35,
+  "leak": 0,
+  "leakKind": 0,
+  "leakColor": [
+   1,
+   0.5,
+   0.2
+  ],
+  "leakPos": [
+   1,
+   0.3
+  ],
+  "scan": 0,
+  "scanCount": 260,
+  "scanJitter": 0,
+  "chroma": 0,
+  "blur": 0,
+  "blurAngle": 0,
+  "blurMask": 0
+ }
+}

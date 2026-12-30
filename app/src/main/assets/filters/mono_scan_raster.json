@@ -1,0 +1,51 @@
+{
+ "id": "mono_scan_raster",
+ "name": "Raster",
+ "family": "Mono Scan",
+ "lut": "luts/mono_scan_raster.lut",
+ "grade": {
+  "exp": 0,
+  "con": 1.65,
+  "piv": 0.5,
+  "sat": 1,
+  "mono": [
+   0.35,
+   0.5,
+   0.15
+  ]
+ },
+ "effects": {
+  "grain": 0.07,
+  "grainSize": 1.2,
+  "grainColor": 0,
+  "halation": 0,
+  "halationColor": [
+   1,
+   0.35,
+   0.12
+  ],
+  "bloom": 0,
+  "bloomThreshold": 0.62,
+  "diffusion": 0,
+  "vignette": 0,
+  "vignetteStart": 0.35,
+  "leak": 0,
+  "leakKind": 0,
+  "leakColor": [
+   1,
+   0.5,
+   0.2
+  ],
+  "leakPos": [
+   1,
+   0.3
+  ],
+  "scan": 0.55,
+  "scanCount": 300,
+  "scanJitter": 0.004,
+  "chroma": 0,
+  "blur": 0.1,
+  "blurAngle": 0,
+  "blurMask": 2
+ }
+}

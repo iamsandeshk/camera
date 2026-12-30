@@ -1,0 +1,56 @@
+{
+ "id": "golden_hour_lens_kiss",
+ "name": "Lens Kiss",
+ "family": "Golden Hour",
+ "lut": "luts/golden_hour_lens_kiss.lut",
+ "grade": {
+  "exp": 0.15,
+  "con": 1.0,
+  "sat": 0.9,
+  "temp": 0.14,
+  "sh": [
+   0.04,
+   0.01,
+   0.03
+  ],
+  "hi": [
+   0.03,
+   0.0,
+   -0.04
+  ]
+ },
+ "effects": {
+  "grain": 0.035,
+  "grainSize": 1,
+  "grainColor": 0,
+  "halation": 0,
+  "halationColor": [
+   1,
+   0.35,
+   0.12
+  ],
+  "bloom": 0,
+  "bloomThreshold": 0.62,
+  "diffusion": 0.35,
+  "vignette": 0,
+  "vignetteStart": 0.35,
+  "leak": 0.95,
+  "leakKind": 1,
+  "leakColor": [
+   1,
+   0.32,
+   0.14
+  ],
+  "leakPos": [
+   0.97,
+   0.5
+  ],
+  "scan": 0,
+  "scanCount": 260,
+  "scanJitter": 0,
+  "chroma": 0.004,
+  "blur": 0,
+  "blurAngle": 0,
+  "blurMask": 0
+ }
+}

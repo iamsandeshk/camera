@@ -1,0 +1,68 @@
+{
+ "id": "motion_film_umber_room",
+ "name": "Umber Room",
+ "family": "Motion Film",
+ "lut": "luts/motion_film_umber_room.lut",
+ "grade": {
+  "exp": -0.45,
+  "con": 1.38,
+  "sat": 0.82,
+  "temp": 0.14,
+  "sh": [
+   0.045,
+   0.018,
+   -0.012
+  ],
+  "hi": [
+   0.03,
+   0.0,
+   -0.06
+  ],
+  "hue": {
+   "b": [
+    -14,
+    0.6,
+    0
+   ],
+   "g": [
+    -22,
+    0.6,
+    -0.03
+   ]
+  }
+ },
+ "effects": {
+  "grain": 0.04,
+  "grainSize": 1,
+  "grainColor": 0,
+  "halation": 0,
+  "halationColor": [
+   1,
+   0.35,
+   0.12
+  ],
+  "bloom": 0,
+  "bloomThreshold": 0.62,
+  "diffusion": 0.22,
+  "vignette": 0.55,
+  "vignetteStart": 0.35,
+  "leak": 0,
+  "leakKind": 0,
+  "leakColor": [
+   1,
+   0.5,
+   0.2
+  ],
+  "leakPos": [
+   1,
+   0.3
+  ],
+  "scan": 0,
+  "scanCount": 260,
+  "scanJitter": 0,
+  "chroma": 0,
+  "blur": 0,
+  "blurAngle": 0,
+  "blurMask": 0
+ }
+}

@@ -1,0 +1,73 @@
+{
+ "id": "honey_rose_amber_jar",
+ "name": "Amber Jar",
+ "family": "Honey Rose",
+ "lut": "luts/honey_rose_amber_jar.lut",
+ "grade": {
+  "exp": -0.6,
+  "con": 1.42,
+  "sat": 1.18,
+  "temp": 0.42,
+  "sh": [
+   0.06,
+   0.005,
+   -0.03
+  ],
+  "hi": [
+   0.07,
+   -0.03,
+   -0.22
+  ],
+  "hue": {
+   "b": [
+    50,
+    0.5,
+    0
+   ],
+   "g": [
+    -26,
+    0.8,
+    0
+   ],
+   "y": [
+    -12,
+    1,
+    0
+   ]
+  }
+ },
+ "effects": {
+  "grain": 0.03,
+  "grainSize": 1,
+  "grainColor": 0,
+  "halation": 0.35,
+  "halationColor": [
+   1,
+   0.35,
+   0.12
+  ],
+  "bloom": 0,
+  "bloomThreshold": 0.62,
+  "diffusion": 0,
+  "vignette": 0.6,
+  "vignetteStart": 0.35,
+  "leak": 0,
+  "leakKind": 0,
+  "leakColor": [
+   1,
+   0.5,
+   0.2
+  ],
+  "leakPos": [
+   1,
+   0.3
+  ],
+  "scan": 0,
+  "scanCount": 260,
+  "scanJitter": 0,
+  "chroma": 0,
+  "blur": 0,
+  "blurAngle": 0,
+  "blurMask": 0
+ }
+}

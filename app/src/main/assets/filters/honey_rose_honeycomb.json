@@ -1,0 +1,73 @@
+{
+ "id": "honey_rose_honeycomb",
+ "name": "Honeycomb",
+ "family": "Honey Rose",
+ "lut": "luts/honey_rose_honeycomb.lut",
+ "grade": {
+  "exp": -0.05,
+  "con": 1.18,
+  "sat": 1.12,
+  "temp": 0.28,
+  "sh": [
+   0.055,
+   0.015,
+   -0.02
+  ],
+  "hi": [
+   0.06,
+   -0.015,
+   -0.16
+  ],
+  "hue": {
+   "b": [
+    38,
+    0.8,
+    0.02
+   ],
+   "g": [
+    -36,
+    0.8,
+    -0.02
+   ],
+   "y": [
+    -10,
+    1,
+    0
+   ]
+  }
+ },
+ "effects": {
+  "grain": 0.025,
+  "grainSize": 1,
+  "grainColor": 0,
+  "halation": 0.4,
+  "halationColor": [
+   1,
+   0.35,
+   0.12
+  ],
+  "bloom": 0,
+  "bloomThreshold": 0.62,
+  "diffusion": 0.6,
+  "vignette": 0.3,
+  "vignetteStart": 0.35,
+  "leak": 0,
+  "leakKind": 0,
+  "leakColor": [
+   1,
+   0.5,
+   0.2
+  ],
+  "leakPos": [
+   1,
+   0.3
+  ],
+  "scan": 0,
+  "scanCount": 260,
+  "scanJitter": 0,
+  "chroma": 0,
+  "blur": 0,
+  "blurAngle": 0,
+  "blurMask": 0
+ }
+}

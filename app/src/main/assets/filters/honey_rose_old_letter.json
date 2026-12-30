@@ -1,0 +1,58 @@
+{
+ "id": "honey_rose_old_letter",
+ "name": "Old Letter",
+ "family": "Honey Rose",
+ "lut": "luts/honey_rose_old_letter.lut",
+ "grade": {
+  "exp": 0.08,
+  "con": 0.82,
+  "sat": 0.38,
+  "temp": 0.2,
+  "sh": [
+   0.045,
+   0.02,
+   -0.02
+  ],
+  "hi": [
+   0.03,
+   0.01,
+   -0.1
+  ],
+  "fade": 0.18,
+  "white": 0.88
+ },
+ "effects": {
+  "grain": 0.085,
+  "grainSize": 1.8,
+  "grainColor": 0,
+  "halation": 0,
+  "halationColor": [
+   1,
+   0.35,
+   0.12
+  ],
+  "bloom": 0,
+  "bloomThreshold": 0.62,
+  "diffusion": 0,
+  "vignette": 0.35,
+  "vignetteStart": 0.35,
+  "leak": 0,
+  "leakKind": 0,
+  "leakColor": [
+   1,
+   0.5,
+   0.2
+  ],
+  "leakPos": [
+   1,
+   0.3
+  ],
+  "scan": 0,
+  "scanCount": 260,
+  "scanJitter": 0,
+  "chroma": 0,
+  "blur": 0,
+  "blurAngle": 0,
+  "blurMask": 0
+ }
+}
