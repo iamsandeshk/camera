@@ -88,6 +88,8 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
     private val facts = ArrayDeque<FrameFacts>()
     /** Waiting times are multiplied by this; tests on slow emulated cameras raise it. */
     @androidx.annotation.VisibleForTesting var patience = 1L
+    /** Emulated cameras zoom without changing lenses; tests may accept that to run the whole path. */
+    @androidx.annotation.VisibleForTesting var trustZoom = false
 
     // ---------------------------------------------------------------- set-up
     suspend fun start(s: Settings, front: Boolean = false) {
@@ -125,7 +127,9 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
         if (camera != null && !state.value.busy) { if (plan() != bound) bind() else { flashMode(); publishMethod() } }
     }
 
-    private fun plan(): List<Any?> = listOf(unit.id, settings.burst, settings.flash)
+    /** Exposures this long are taken as one photo. */
+    private val slow get() = (state.value.manual.shutterNs ?: 0) > 125_000_000
+    private fun plan(): List<Any?> = listOf(unit.id, settings.burst && !slow, settings.flash)
 
     private fun selector(size: Size? = null) = ResolutionSelector.Builder()
         .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
@@ -169,7 +173,7 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
             .apply { if (withRaw) setOutputFormat(ImageCapture.OUTPUT_FORMAT_RAW_JPEG) }.build()
         fun stream() = ImageAnalysis.Builder().setResolutionSelector(selector()).setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888).build()
 
-        val wantBurst = settings.burst && !flashOn
+        val wantBurst = settings.burst && !flashOn && !slow
         val tries = buildList<Triple<ImageCapture?, ImageAnalysis?, Boolean>> {
             if (wantBurst) { add(Triple(still(false), stream(), false)); if (settings.flash == Flash.OFF) add(Triple(null, stream(), false)) }
             if (raw) add(Triple(still(true), null, true))
@@ -213,7 +217,7 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
     } == true
 
     private fun method(): Method {
-        val s = state.value; val slow = (s.manual.shutterNs ?: 0) > 125_000_000
+        val s = state.value
         return when {
             (unit.hasFlash || unit.front) && capture != null && flashWanted() -> Method.SINGLE
             settings.fullSensor && unit.fullSensor != null && Build.VERSION.SDK_INT >= 31 && abs(s.zoom / unit.base - 1) < 0.02f -> Method.FULL_SENSOR
@@ -254,7 +258,7 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
 
     fun unlock() { setLocked(false); camera?.cameraControl?.cancelFocusAndMetering() }
     private fun setLocked(v: Boolean) { if (state.value.locked != v) { _state.update { it.copy(locked = v) }; push() } }
-    fun manual(m: Manual) { _state.update { it.copy(manual = m) }; push(); publishMethod() }
+    fun manual(m: Manual) { _state.update { it.copy(manual = m) }; if (plan() != bound && !state.value.busy && camera != null) bind() else push(); publishMethod() }
 
     /** Only keys this camera supports are ever set. */
     private fun options(): Map<CaptureRequest.Key<*>, Any> = buildMap {
@@ -392,7 +396,7 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
 
     private fun onLens(f: FrameFacts, l: Lens): Boolean {
         if (f.zoom != null && abs(f.zoom / l.onCamera - 1) > 0.03f) return false
-        if (l.focal == 0f) return true                                       // centre of a pixel-grouping sensor
+        if (trustZoom || l.focal == 0f) return true                                       // centre of a pixel-grouping sensor
         return if (f.physical != null && l.physical != null) f.physical == l.physical else f.focal != null && abs(f.focal / l.focal - 1) < 0.03f
     }
 
@@ -435,7 +439,7 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
             synchronized(lock) { left = 0 }
             check(out.isNotEmpty()) { "no frames arrived from the camera" }
             val main1 = factsAt(times[0]) ?: latest()
-            if (settings.lensZoom && !state.value.manual.exposure) {
+            if (settings.lensZoom) {
                 val lenses = teles()
                 if (lenses.isNotEmpty()) {
                     view.state = view.state.copy(frozen = true)

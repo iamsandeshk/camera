@@ -28,4 +28,4 @@ print(f"grain strength preview vs full: worst mismatch {max(gr)[0]*100:.0f}% ({m
 grad = np.repeat(np.linspace(.2, .5, 1536)[None, :, None], 64, 0).repeat(3, 2)
 n = [len(np.unique(E.render(x, "motion_film_blue_hour_cut", grain=0, bits=16)[32, :, 1])) for x in (np.round(grad * 255).astype("u1"), grad.astype("f2"))]
 print(f"levels in a smooth ramp: {n[0]} from an 8-bit source, {n[1]} from a merged 16-bit source"); bad += n[1] < 4 * n[0] * .7
-print("FAILED" if bad else "PASSED"); sys.exit(bad)
+print("FAILED" if bad else "PASSED"); sys.exit(int(bad))

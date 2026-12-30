@@ -50,7 +50,13 @@ class Library(private val context: Context) {
     private val state = MutableStateFlow(load())
     val photos: StateFlow<List<Photo>> = state
 
-    private fun load() = root.listFiles().orEmpty().mapNotNull { d ->
+    private fun load(): List<Photo> {
+        // A folder without details is a photo that was never completely taken.
+        root.listFiles().orEmpty().filter { !File(it, "meta.json").exists() }.forEach { it.deleteRecursively() }
+        return stored()
+    }
+
+    private fun stored() = root.listFiles().orEmpty().mapNotNull { d ->
         runCatching { json.decodeFromString<Photo>(File(d, "meta.json").readText()) }.getOrNull()
     }.sortedByDescending { it.taken }
 

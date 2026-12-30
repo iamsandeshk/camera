@@ -61,7 +61,7 @@ class BurstMergeTest {
             val x0 = (w / 2 - w / zoom / 2 * 0.85).toInt(); val y0 = (h / 2 - h / zoom / 2 * 0.85).toInt()
             val before = psnr(many, truth, x0, y0, w - x0, h - y0); val outside = many.y.copyOf()
             // A real telephoto: other viewpoint, 1.7% scale error, darker, its own noise.
-            val tele = listOf(0.0 to 0.0, 0.6 to -0.3).mapIndexed { i, (x, y) -> shoot(ideal(zoom.toDouble(), 7.3 + x, -5.1 + y, 1.017), 50L + i, 7.0, zoom, 0.93) }
+            val tele = listOf(0.0 to 0.0, 0.6 to -0.3).mapIndexed { i, (x, y) -> shoot(ideal(zoom.toDouble(), 7.3 + x, -5.1 + y, 1.017), 50L + i, 7.0, zoom, 0.8) }
             val r = BurstMerge.fuseZoom(many, tele, zoom)
             val after = psnr(many, truth, x0, y0, w - x0, h - y0)
             println("%.0fx lens centre: burst %.2f dB, burst + lens %.2f dB (match %.3f, scale %.4f, used on %.0f%%)".format(zoom, before, after, r.match, r.scale, r.coverage * 100))

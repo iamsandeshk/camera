@@ -48,6 +48,12 @@ class DevelopWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     }
 
     companion object {
+        /** Picks up photos whose background work was lost, for example after a crash. */
+        suspend fun resume(context: Context, photos: List<Photo>, s: Settings) = withContext(Dispatchers.IO) {
+            for (p in photos.filter { it.stage == Stage.WAITING || it.stage == Stage.WORKING }.reversed())
+                if (WorkManager.getInstance(context).getWorkInfosByTag(p.id).get().all { it.state.isFinished }) enqueue(context, p.id, s)
+        }
+
         private val thread = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
 
         fun enqueue(context: Context, id: String, s: Settings) {
@@ -94,9 +100,11 @@ class Darkroom(private val context: Context, private val catalog: FilterCatalog,
         // The sharpest of the first frames leads: closest to the moment the shutter was pressed, least shaken.
         val lead = near.take(3).maxBy { sharpness(it) }; near.remove(lead); near.add(0, lead)
         val notes = StringBuilder()
-        val m = BurstMerge.merge(near) { notes.append("%d photos merged, %.1f used per pixel".format(Locale.US, it.frames, it.used)) }
+        val count = { r: MergeReport -> notes.append("%d photos merged, %.1f used per pixel".format(Locale.US, r.frames, r.used)); Unit }
+        val m = try { BurstMerge.merge(near, count) } catch (e: OutOfMemoryError) { notes.append("not enough memory to merge; "); BurstMerge.merge(near.take(1), count) }
         for ((z, g) in all.filter { it.zoom >= 1.2f }.groupBy { it.zoom }.toSortedMap()) {
-            val r = BurstMerge.fuseZoom(m, g, z)
+            // The picture is only changed in the last step, so giving up on a lens is safe.
+            val r = try { BurstMerge.fuseZoom(m, g, z) } catch (e: OutOfMemoryError) { notes.append("; %.1f× lens skipped, not enough memory".format(Locale.US, z * p.zoom)); continue }
             notes.append("; %.1f× lens %s".format(Locale.US, z * p.zoom, if (r.applied) "added detail to %.0f%% of its area (match %.2f, scale %.3f)".format(Locale.US, r.coverage * 100, r.match, r.scale) else "not used (match %.2f)".format(Locale.US, r.match)))
         }
         val tmp = File(context.cacheDir, "${p.id}.merge")

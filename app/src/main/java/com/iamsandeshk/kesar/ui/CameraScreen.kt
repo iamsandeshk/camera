@@ -60,8 +60,8 @@ fun CameraScreen(shell: Shell, roll: State<Float?>) {
     val s = shell.settings; val cam by shell.engine.state.collectAsState(); val photos by shell.library.photos.collectAsState()
     BackHandler(shell.sheet != Sheet.NONE) { shell.sheet = Sheet.NONE }
     BoxWithConstraints(Modifier.fillMaxSize().background(BodyBrush).safeDrawingPadding()) {
-        val u = min(maxWidth.value / 392f, maxHeight.value / 800f).dp
-        val spare = (maxHeight - u * 800).coerceAtLeast(0.dp); val left = (maxWidth - u * 392) / 2
+        val u = min(maxWidth.value / 392f, maxHeight.value / 812f).dp
+        val spare = (maxHeight - u * 812).coerceAtLeast(0.dp); val left = (maxWidth - u * 392) / 2
         Box(Modifier.offset(left).width(u * 392).fillMaxHeight()) {
             val y1 = spare * .25f; val y2 = spare * .6f
             Row(Modifier.offset(u * 18, y1 + u * 6).width(u * 356).height(u * 54), Arrangement.SpaceBetween, Alignment.CenterVertically) {

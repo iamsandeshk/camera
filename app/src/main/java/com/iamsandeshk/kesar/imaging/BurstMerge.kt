@@ -119,7 +119,7 @@ object BurstMerge {
                 val cx = x * if (l == start) 1 else 2; val cy = y * if (l == start) 1 else 2
                 var best = Float.MAX_VALUE
                 for (dy in cy - r..cy + r) for (dx in cx - r..cx + r) {
-                    val s = ssd(a[l], b[l], px, py, sz, dx, dy, 1)
+                    val s = ssd(a[l], b[l], px, py, sz, dx, dy, if (l == 0) 2 else 1)
                     if (s < best) { best = s; x = dx; y = dy }
                 }
             }
@@ -447,7 +447,7 @@ object BurstMerge {
                 if (!moved) { h /= 2; hs /= 2 }
             }
         }
-        if (score < 0.6f) return ZoomReport(zoom, false, scale, score, 0f)
+        if (score < 0.85f) return ZoomReport(zoom, false, scale, score, 0f)
 
         // Parallax: nearby things shift differently, so each tile gets its own small correction.
         val tile = 48; val gw = (rw + tile - 1) / tile; val gh = (rh + tile - 1) / tile
@@ -478,7 +478,7 @@ object BurstMerge {
         // Fine detail = picture minus its local average. Compare the two lenses window by window.
         val la = a.blur(2); val lc = c.blur(2)
         val ha = F(rw, rh); val hc = F(rw, rh)
-        for (i in a.d.indices) { ha.d[i] = a.d[i] - la.d[i]; hc.d[i] = c.d[i] - lc.d[i] }
+        for (i in a.d.indices) { ha.d[i] = a.d[i] - la.d[i]; hc.d[i] = (c.d[i] - lc.d[i]) * ((la.d[i] + 2) / (lc.d[i] + 2)).coerceIn(0.4f, 2.5f) }      // lenses differ in brightness
         fun prod(p: F, q: F) = F(rw, rh).also { o -> for (i in o.d.indices) o.d[i] = p.d[i] * q.d[i] }.blur(4)
         val ab = prod(ha, hc); val aa = prod(ha, ha); val cc = prod(hc, hc); val vs = valid.blur(6)
         var on = 0.0

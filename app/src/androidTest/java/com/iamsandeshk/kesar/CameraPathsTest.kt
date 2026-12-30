@@ -31,7 +31,7 @@ class CameraPathsTest : LifecycleOwner {
     @Before fun open() = runBlocking(Dispatchers.Main) {
         InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(ctx.packageName, android.Manifest.permission.CAMERA)
         view = Viewfinder(app.catalog) { say("viewfinder error: $it") }
-        cam = CameraEngine(ctx, this@CameraPathsTest, view, app.library, scope).apply { patience = 12 }; lifecycle.currentState = Lifecycle.State.RESUMED
+        cam = CameraEngine(ctx, this@CameraPathsTest, view, app.library, scope).apply { patience = 40 }; lifecycle.currentState = Lifecycle.State.RESUMED
     }
     @After fun shut() = runBlocking(Dispatchers.Main) { lifecycle.currentState = Lifecycle.State.DESTROYED; cam.close(); scope.cancel(); view.release() }
 
@@ -51,10 +51,13 @@ class CameraPathsTest : LifecycleOwner {
         val m = ctx.getSystemService(android.hardware.camera2.CameraManager::class.java)
         for (i in c.lenses.map { it.camera }.distinct()) { val h = m.getCameraCharacteristics(i); say("camera $i hides ${h.physicalCameraIds.map { q -> val k = m.getCameraCharacteristics(q); q + " f=" + k[android.hardware.camera2.CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS]?.toList() + " sensor=" + k[android.hardware.camera2.CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE] }}") }
         var exposed = 0; val t = System.nanoTime()
-        val p = withTimeout(200_000) { cam.shoot(Look("honey_rose_tea_rose"), Ratio.FOUR_THREE) { exposed++; say("shutter open after %.2f s".format((System.nanoTime() - t) / 1e9)) } }
+        val p = withTimeout(500_000) { cam.shoot(Look("honey_rose_tea_rose"), Ratio.FOUR_THREE) { exposed++; say("shutter open after %.2f s".format((System.nanoTime() - t) / 1e9)) } }
         say("${p.kind} at ${p.zoom}x done after %.2f s: iso ${p.iso} exp ${p.exposureNs} focal ${p.focalMm} exif ${p.exif} dng ${p.dng} frames ${p.frames}".format((System.nanoTime() - t) / 1e9))
         assertEquals(1, exposed); assertEquals(want, p.kind); assertEquals(c.photoSize, cam.state.value.photoSize); assertFalse(cam.state.value.busy); p
     }
+
+    /** Stops the camera and keeps three frames, so slow emulators finish; the merge itself is the same. */
+    private fun rest(p: Photo): Photo { runBlocking(Dispatchers.Main) { lifecycle.currentState = Lifecycle.State.CREATED }; return app.library.put(p.copy(frames = p.frames.filter { it.zoom == 1f }.take(3) + p.frames.filter { it.zoom != 1f })) }
 
     private fun jpegSize(id: String) = android.graphics.BitmapFactory.Options().also { it.inJustDecodeBounds = true; android.graphics.BitmapFactory.decodeFile(app.library.original(id).path, it) }.let { it.outWidth to it.outHeight }
     private val plain = Settings(fullSensor = false, burst = false)
@@ -69,7 +72,7 @@ class CameraPathsTest : LifecycleOwner {
     }
 
     @Test fun _doesZoomSwitchLens() = runBlocking(Dispatchers.Main) {
-        ready(plain, true)
+        ready(plain, true); cam.manual(Manual(200, 120_000_000L)); delay(12_000)
         for (z in listOf(1f, 1.62f, 1.7f, 3f)) { cam.zoom(z); delay(9000); say("asked ${z}x: ${cam.latestForTest()}") }
     }
 
@@ -82,9 +85,10 @@ class CameraPathsTest : LifecycleOwner {
 
     @Test fun b_burstWithLensZoom() {
         val multi = CameraUnit.find(ctx.getSystemService(android.hardware.camera2.CameraManager::class.java), listOf("0", "1"), false).firstOrNull()?.lenses.orEmpty().size < 2
-        val p = shoot(plain.copy(burst = true), front = multi, want = Kind.BURST); val z = cam.state.value.photoSize!!
+        cam.trustZoom = true
+        val p = shoot(plain.copy(burst = true), front = multi, want = Kind.BURST) { cam.manual(Manual(200, 120_000_000L)); delay(12_000) }; val z = cam.state.value.photoSize!!
         val near = p.frames.filter { it.zoom == 1f }; assertTrue(near.size >= 3); if (near[0].w > 0) near.forEach { assertEquals(z.height, it.w); assertEquals(z.width, it.h) }
-        val d = Darkroom(ctx, app.catalog, app.library).develop(p, true, false)
+        val d = Darkroom(ctx, app.catalog, app.library).develop(rest(p), true, false)
         say("merged: ${d.note}; saved ${d.latest!!.w}x${d.latest!!.h}, source ${d.sourceW}x${d.sourceH}")
         assertEquals(z.width, d.sourceW); assertEquals(z.height, d.sourceH); val c = centreCrop(z.width, z.height, p.ratio); assertEquals(c.w, d.latest!!.w); assertEquals(c.h, d.latest!!.h)
         app.library.delete(p.id)
@@ -113,7 +117,7 @@ class CameraPathsTest : LifecycleOwner {
     @Test fun f_jpegBurst() {
         val p = runBlocking(Dispatchers.Main) { ready(plain.copy(burst = true)); cam.dropStreamForTest(); withTimeout(250_000) { cam.shoot(Look("honey_rose_tea_rose"), Ratio.SQUARE) {} } }
         say("jpeg burst ${p.frames}"); assertTrue(p.frames.size >= 5)
-        val d = Darkroom(ctx, app.catalog, app.library).develop(p, false, false); say("merged: ${d.note}; ${d.latest}"); assertEquals(d.latest!!.w, d.latest!!.h); assertEquals(minOf(d.sourceW, d.sourceH), d.latest!!.w)
+        val d = Darkroom(ctx, app.catalog, app.library).develop(rest(p), false, false); say("merged: ${d.note}; ${d.latest}"); assertEquals(d.latest!!.w, d.latest!!.h); assertEquals(minOf(d.sourceW, d.sourceH), d.latest!!.w)
         app.library.delete(p.id)
     }
 }

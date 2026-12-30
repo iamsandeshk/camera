@@ -56,6 +56,7 @@ class Shell(context: Context, owner: LifecycleOwner, val scope: CoroutineScope) 
         view.onHistogram = { h -> scope.launch { histogram = h } }
         scope.launch {
             settings = app.settings.flow.first(); loaded = true; feel.haptics = settings.haptics; feel.sounds = settings.sounds; show()
+            DevelopWorker.resume(app, library.photos.value, settings)
         }
         engine.screenFlash = object : androidx.camera.core.ImageCapture.ScreenFlash {
             override fun apply(expirationTimeMillis: Long, listener: androidx.camera.core.ImageCapture.ScreenFlashListener) { scope.launch { flashing = true; delay(350); listener.onCompleted() } }

@@ -44,7 +44,7 @@ Then go through the [device checklist](docs/DEVICE_CHECKLIST.md).
 pip install moderngl numpy pillow scipy
 python3 tools/test_engine.py            # the app's shaders: tiles, preview against full size, grain, 16-bit
 python3 tools/contact_sheet.py          # renders every filter and flags near-duplicates
-python3 tools/contact_sheet.py --photos my_photos/ --out sheet.jpg
+python3 tools/contact_sheet.py --photos a.jpg b.jpg --out sheet.jpg
 ```
 
 `tools/build_filters.py` holds the filter recipes and writes the JSON files and LUTs.

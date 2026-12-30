@@ -214,13 +214,16 @@ fun LensSlider(zoom: Float, lenses: List<Float>, max: Float, modifier: Modifier,
 fun Shutter(modifier: Modifier, u: Dp, busy: Boolean, counting: Boolean, onFire: () -> Unit) {
     val feel = LocalFeel.current; val fire by rememberUpdatedState(onFire); var goal by remember { mutableFloatStateOf(0f) }
     val down by animateFloatAsState(goal, if (goal > 0) spring(1f, 2600f) else spring(.32f, 520f), label = "shutter")
-    val ring by animateFloatAsState(if (busy) 1f else 0f, label = "busy"); val spin = rememberInfiniteTransition(label = "spin").animateFloat(0f, 360f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "spin")
+    val ring by animateFloatAsState(if (busy) 1f else 0f, label = "busy")
     Box(modifier.size(u * 110).pit(CircleShape)
         .semantics { contentDescription = if (counting) "Cancel timer" else "Shutter"; role = Role.Button; onClick { fire(); true } }
         .pointerInput(Unit) {
             awaitEachGesture { awaitFirstDown().consume(); goal = 1f; feel.play(Cue.HALF_PRESS); val up = waitForUpOrCancellation(); goal = 0f; if (up != null) { up.consume(); fire() } }
         }, Alignment.Center) {
-        if (ring > .01f) Canvas(Modifier.fillMaxSize().padding(u * 4)) { drawArc(Amber, spin.value, 80f, false, style = androidx.compose.ui.graphics.drawscope.Stroke((u * 2.6f).toPx(), cap = StrokeCap.Round), alpha = ring) }
+        if (busy || ring > .01f) {
+            val spin = rememberInfiniteTransition(label = "spin").animateFloat(0f, 360f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "spin")
+            Canvas(Modifier.fillMaxSize().padding(u * 4)) { drawArc(Amber, spin.value, 80f, false, style = androidx.compose.ui.graphics.drawscope.Stroke((u * 2.6f).toPx(), cap = StrokeCap.Round), alpha = ring) }
+        }
         val d = down.coerceIn(0f, 1f)
         Box(Modifier.size(u * 88).graphicsLayer { translationY = down * (u * 4).toPx(); scaleX = 1 - down * .055f; scaleY = scaleX }
             .knob(CircleShape, d, if (counting) Brush.linearGradient(listOf(Color(0xFFFF8E7C), Coral, Color(0xFFB53F2E))) else Brush.linearGradient(0f to Color(0xFFA9A59D), .5f to Color(0xFFBFBAB0), 1f to Color(0xFFEFEAE0)))) {
