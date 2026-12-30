@@ -17,6 +17,7 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -238,7 +239,10 @@ fun ColumnScope.FilterPanel(catalog: FilterCatalog, look: Look, favourites: Set<
     LaunchedEffect(list) { live(list.map { it.id }) }
     DisposableEffect(Unit) { onDispose { live(emptyList()) } }
     PanelHead("Filters", action, onDone)
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+    val tabs = rememberLazyListState((catalog.families.indexOf(group)).coerceAtLeast(0)); val row = rememberLazyListState((list.indexOfFirst { it.id == look.filter } - 1).coerceAtLeast(0))
+    LaunchedEffect(group) { tabs.animateScrollToItem(catalog.families.indexOf(group).coerceAtLeast(0)) }      // one tab before it stays visible
+    LaunchedEffect(group, look.filter) { val i = list.indexOfFirst { it.id == look.filter }; if (row.layoutInfo.visibleItemsInfo.none { it.index == i && it.offset >= 0 && it.offset + it.size <= row.layoutInfo.viewportEndOffset }) row.animateScrollToItem((i - 1).coerceAtLeast(0)) }
+    LazyRow(state = tabs, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         items(listOf(FAVOURITES) + catalog.families) { f ->
             val on = f == group; val shape = RoundedCornerShape(22.dp)
             Box(Modifier.height(44.dp).clip(shape).background(if (on) Amber else Color(0xFF17181A)).pressable(f, state = if (on) "Selected" else null) { group = f }.padding(horizontal = 15.dp), Alignment.Center) { Label(f, color = if (on) Color(0xFF1B1200) else Soft, bold = on) }
@@ -246,7 +250,7 @@ fun ColumnScope.FilterPanel(catalog: FilterCatalog, look: Look, favourites: Set<
     }
     Spacer(Modifier.height(12.dp))
     if (list.isEmpty()) Box(Modifier.height(142.dp).fillMaxWidth(), Alignment.Center) { Label("Tap the star on a filter to keep it here.", color = Soft) }
-    else LazyRow(Modifier.height(142.dp), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+    else LazyRow(Modifier.height(142.dp), row, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         items(list, { it.id }) { f ->
             val on = f.id == look.filter
             Column(Modifier.width(96.dp).pressable(f.name, state = if (on) "Selected" else null) { onSelect(f.id) }) {

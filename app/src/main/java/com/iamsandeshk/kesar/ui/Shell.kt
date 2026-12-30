@@ -70,7 +70,7 @@ class Shell(context: Context, owner: LifecycleOwner, val scope: CoroutineScope) 
 
     fun change(f: (Settings) -> Settings) {
         settings = f(settings); feel.haptics = settings.haptics; feel.sounds = settings.sounds; show(); engine.apply(settings)
-        val s = settings; scope.launch(Dispatchers.IO) { app.settings.update { s } }
+        scope.launch(Dispatchers.IO) { app.settings.update { settings } }        // whichever write runs last stores the newest value
     }
 
     fun say(t: String, ms: Long = 1300) { note?.cancel(); message = t; note = scope.launch { delay(ms); message = null } }

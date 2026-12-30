@@ -114,11 +114,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() { super.onPause(); turning.disable(); (getSystemService(Context.SENSOR_SERVICE) as SensorManager).unregisterListener(gravity) }
 
+    private fun isShutter(code: Int) = allowed && shell.screen == Screen.Camera &&
+        (code == KeyEvent.KEYCODE_CAMERA || (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) && shell.settings.volumeShutter)
+
     override fun onKeyDown(code: Int, e: KeyEvent): Boolean {
-        val key = code == KeyEvent.KEYCODE_CAMERA || (code == KeyEvent.KEYCODE_VOLUME_UP || code == KeyEvent.KEYCODE_VOLUME_DOWN) && shell.settings.volumeShutter
-        if (allowed && key && shell.screen == Screen.Camera) { if (e.repeatCount == 0) shell.fire(); return true }
-        return super.onKeyDown(code, e)
+        if (!isShutter(code)) return super.onKeyDown(code, e)
+        if (e.repeatCount == 0) shell.fire()
+        return true
     }
+
+    override fun onKeyUp(code: Int, e: KeyEvent) = isShutter(code) || super.onKeyUp(code, e)
 
     override fun onDestroy() { shell.close(); super.onDestroy() }
 }

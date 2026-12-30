@@ -198,7 +198,8 @@ fun LensSlider(zoom: Float, lenses: List<Float>, max: Float, modifier: Modifier,
             val span = maxWidth - u * 58
             nodes.forEachIndexed { i, z ->
                 val x = u * 29 + span * (if (nodes.size < 2) .5f else i / (nodes.size - 1f)); val real = i < lenses.size
-                if (real) Label(zoomText(z).removePrefix("0"), Modifier.offset(x - u * 18, u * 18).width(u * 36), (u.value * 14).sp, Quiet, true, align = TextAlign.Center, lines = 1)
+                if (real) Label(zoomText(z).removePrefix("0"), Modifier.offset(x - u * 18, u * 18).width(u * 36).graphicsLayer { alpha = ((abs(x.toPx() - ((u * 29) + span * at).toPx()) / u.toPx() - 24) / 5).coerceIn(0f, 1f) },          // never half hidden by the cap
+                    (u.value * 14).sp, Quiet, true, align = TextAlign.Center, lines = 1)
                 else Box(Modifier.offset(x - u * 2, u * 27).size(u * 4).background(Color(0xFF5E5C58), CircleShape))
             }
             val turn = LocalTurn.current

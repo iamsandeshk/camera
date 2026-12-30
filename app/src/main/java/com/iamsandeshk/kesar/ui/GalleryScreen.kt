@@ -105,7 +105,7 @@ fun PhotoScreen(shell: Shell, id: String) {
                 if (e != null) {
                     Label("${e.w} × ${e.h}, ${if (e.mime == "image/png") "PNG" else "JPEG 100"} ${e.bits}-bit, ${sizeText(e.bytes)}", size = 17.sp, bold = true)
                     val how = when (p.kind) { Kind.SINGLE -> "Single photo"; Kind.FULL_SENSOR -> "Full-sensor photo"; Kind.BURST -> "Detail burst" } + if (p.dng) " with DNG" else ""
-                    Label("$how. ${p.note?.substringBeforeLast(";")?.replaceFirstChar { it.uppercase() }?.plus(". ") ?: ""}${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(p.taken))}", Modifier.padding(top = 3.dp), 14.sp, Soft)
+                    Label("$how. ${p.note?.substringBeforeLast(";")?.replace(Regex(" \\([^)]*\\)"), "")?.replaceFirstChar { it.uppercase() }?.plus(". ") ?: ""}${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(p.taken))}", Modifier.padding(top = 3.dp), 14.sp, Soft)
                 }
                 if (p.stage == Stage.FAILED) Label("This photo could not be finished (${p.error}). Its original is safe.", Modifier.padding(top = 4.dp), 15.sp, Coral)
                 else if (e == null || p.stage != Stage.READY) Label("Developing at full size in the background…", Modifier.padding(top = 4.dp), 15.sp, Lcd)
