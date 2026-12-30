@@ -101,4 +101,12 @@ class ImagingTest {
             f.readRow(600, 5, 1, row); assertTrue((row[0].toInt() and 0xFFFF) < 20000)
         }
     }
+
+    @Test fun histogramSpansBlackToWhite() {
+        for ((grey, bar) in listOf(0 to 0, 128 to 16, 255 to 31)) {
+            val b = java.nio.ByteBuffer.allocate(400); for (i in 0 until 400) b.put(i, grey.toByte())
+            val n = com.iamsandeshk.kesar.gl.brightnessBars(b, 100)
+            org.junit.Assert.assertEquals("grey $grey", bar, n.indices.maxBy { n[it] }); org.junit.Assert.assertEquals(1f, n.sum(), 1e-6f)
+        }
+    }
 }

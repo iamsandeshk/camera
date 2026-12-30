@@ -155,7 +155,6 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
         val now = System.nanoTime()
         if (now - shown > 200_000_000) { shown = now; _state.update { it.copy(iso = f.iso, shutterNs = f.exposureNs) } }
     }
-    @androidx.annotation.VisibleForTesting fun latestForTest() = latest()
     private fun latest() = synchronized(facts) { facts.lastOrNull() }
     private fun factsAt(t: Long) = synchronized(facts) { facts.lastOrNull { it.time == t } }
 

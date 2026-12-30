@@ -81,7 +81,11 @@ fun Modifier.pressable(name: String, cue: Cue = Cue.BUTTON, state: String? = nul
             awaitEachGesture {
                 awaitFirstDown().consume(); if (!on) return@awaitEachGesture
                 onDown(1f); val up = waitForUpOrCancellation(); onDown(0f)
-                if (up != null) { up.consume(); feel.play(cue); click() }
+                if (up != null) {
+                    up.consume()
+                    // A busy phone may report a fast swipe only as down and up: far away is not a press.
+                    val p = up.position; val m = 24.dp.toPx(); if (p.x > -m && p.y > -m && p.x < size.width + m && p.y < size.height + m) { feel.play(cue); click() }
+                }
             }
         }
 }

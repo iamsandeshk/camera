@@ -71,11 +71,6 @@ class CameraPathsTest : LifecycleOwner {
         for (f in listOf(false, true)) CameraUnit.find(m, m.cameraIdList.toList(), f).forEach { say("unit ${it.id} base ${it.base} lenses ${it.lenses} full ${it.fullSensor} quad ${it.quad}") }
     }
 
-    @Test fun _doesZoomSwitchLens() = runBlocking(Dispatchers.Main) {
-        ready(plain, true); cam.manual(Manual(200, 120_000_000L)); delay(12_000)
-        for (z in listOf(1f, 1.62f, 1.7f, 3f)) { cam.zoom(z); delay(9000); say("asked ${z}x: ${cam.latestForTest()}") }
-    }
-
     @Test fun a_singlePhotoIsUntouchedAndLargest() {
         val p = shoot(plain, want = Kind.SINGLE); val z = cam.state.value.photoSize!!
         assertEquals(z.height to z.width, jpegSize(p.id)); say("single ${jpegSize(p.id)}, exif ${JpegOrientation.read(app.library.original(p.id))}, dng bytes ${app.library.dng(p.id).length()}")

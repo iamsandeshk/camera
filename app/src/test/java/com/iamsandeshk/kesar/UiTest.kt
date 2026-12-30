@@ -172,6 +172,11 @@ class UiTest {
         val f = shell.catalog.all.first { it.family == "Meadow" }
         node(f.name).performTouchInput { click(Offset(width / 2f, height * .7f)) }; rule.waitForIdle(); assertEquals(f.id, shell.settings.look.filter)
         node("Add ${f.name} to favourites").performTouchInput { click() }; rule.waitForIdle(); assertTrue(f.id in shell.settings.favourites)
+        val g = shell.catalog.all[shell.catalog.index(f.id) + 2]; val before = shell.settings
+        node("Add ${g.name} to favourites").performTouchInput { swipe(center, center - Offset(180.dp.toPx(), 0f), 250) }; rule.waitForIdle()
+        assertEquals("scrolling the row must not press what is under the finger", before, shell.settings)
+        node("Add ${g.name} to favourites").performTouchInput { down(center); advanceEventTime(200); moveBy(-Offset(180.dp.toPx(), 0f), 0); up() }; rule.waitForIdle()
+        assertEquals("also when the phone is too busy to report the way", before, shell.settings)
         node("Strength").performTouchInput { swipe(Offset(width * .8f, height / 2f), Offset(width * .25f, height / 2f), 300) }; rule.waitForIdle()
         val v = shell.settings.look.strength; assertTrue("strength is $v", v in 15..30)
         rule.runOnIdle { shell.step(1); shell.step(-1) }; assertEquals("slider positions are remembered per filter", v, shell.settings.look.strength)
@@ -195,6 +200,13 @@ class UiTest {
         assertEquals(3, shell.countdown)
         node("Cancel timer").performTouchInput { click() }; rule.mainClock.advanceTimeBy(200); assertEquals(0, shell.countdown)
         rule.runOnIdle { camera { it.copy(ready = false) } }; node("Shutter").performTouchInput { click() }; rule.mainClock.advanceTimeBy(200); assertEquals(0, shell.countdown)
+    }
+
+    @Test fun cameraRestsWhileTheGalleryIsOpen() {
+        begin(); assertFalse(shell.cameraRests); rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { shell.screen = Screen.Gallery }; rule.mainClock.advanceTimeBy(5000); assertFalse("a quick look keeps it on", shell.cameraRests)
+        rule.mainClock.advanceTimeBy(4000); assertTrue(shell.cameraRests)
+        rule.runOnUiThread { shell.screen = Screen.Camera }; assertFalse(shell.cameraRests)
     }
 
     // ---------------------------------------------------------------- gallery

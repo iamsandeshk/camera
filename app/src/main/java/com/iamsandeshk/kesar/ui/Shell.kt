@@ -5,7 +5,10 @@ import android.graphics.Bitmap
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import com.iamsandeshk.kesar.App
 import com.iamsandeshk.kesar.camera.CameraEngine
 import com.iamsandeshk.kesar.data.*
@@ -35,12 +38,25 @@ class Shell(context: Context, owner: LifecycleOwner, val scope: CoroutineScope) 
     val feel = Feel(context)
     var problem by mutableStateOf<String?>(null)
     val view = Viewfinder(catalog) { e -> scope.launch { android.util.Log.e("Kesar", "viewfinder: $e"); problem = "The live filter view stopped working on this phone." } }
-    val engine = CameraEngine(context, owner, view, library, scope)
+    /** Follows the activity, but lets the camera rest while another screen is open. */
+    private val watch = object : LifecycleOwner { override val lifecycle = LifecycleRegistry(this) }
+    private var outer = Lifecycle.State.INITIALIZED
+    private var away = false
+    private var rest: Job? = null
+    private fun follow() { val s = if (away) minOf(outer, Lifecycle.State.CREATED) else outer; if (s != watch.lifecycle.currentState && !(s == Lifecycle.State.DESTROYED && watch.lifecycle.currentState == Lifecycle.State.INITIALIZED)) watch.lifecycle.currentState = s }
+    val engine = CameraEngine(context, watch, view, library, scope)
 
     var settings by mutableStateOf(Settings()); private set
     var loaded by mutableStateOf(false); private set
     var sheet by mutableStateOf(Sheet.NONE)
-    var screen by mutableStateOf<Screen>(Screen.Camera)
+    private var shownScreen by mutableStateOf<Screen>(Screen.Camera)
+    var screen: Screen
+        get() = shownScreen
+        set(v) {
+            shownScreen = v; rest?.cancel()
+            if (v == Screen.Camera) { away = false; follow() }
+            else if (!away) rest = scope.launch { delay(8000); while (engine.state.value.busy) delay(300); away = true; follow() }        // a quick look at a photo keeps the camera warm
+        }
     var message by mutableStateOf<String?>(null); private set
     var countdown by mutableIntStateOf(0); private set
     var blink by mutableIntStateOf(0); private set
@@ -52,7 +68,10 @@ class Shell(context: Context, owner: LifecycleOwner, val scope: CoroutineScope) 
     private var timer: Job? = null
     private var note: Job? = null
 
+    val cameraRests get() = watch.lifecycle.currentState < Lifecycle.State.STARTED
+
     init {
+        owner.lifecycle.addObserver(LifecycleEventObserver { _, e -> outer = e.targetState; follow() })
         view.onHistogram = { h -> scope.launch { histogram = h } }
         scope.launch {
             settings = app.settings.flow.first(); loaded = true; feel.haptics = settings.haptics; feel.sounds = settings.sounds; show()

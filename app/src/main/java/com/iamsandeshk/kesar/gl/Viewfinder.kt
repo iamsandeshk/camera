@@ -168,10 +168,7 @@ class Viewfinder(private val catalog: FilterCatalog, private val onError: (Strin
         val o = looked!!; val t = pipe.target(48, 64, false); pipe.into(t)
         show.use(); show.tex("uSrc", 0, o); show.m3("uMap", turnMap(0)); show.draw()
         val b = readSmall(t, 48, 64); pipe.delete(t)
-        val n = FloatArray(32)
-        for (i in 0 until 48 * 64) { val l = (b.get(i * 4).toInt() and 255) * 54 + (b.get(i * 4 + 1).toInt() and 255) * 183 + (b.get(i * 4 + 2).toInt() and 255) * 19; n[l shr 13]++ }
-        val m = n.max(); for (i in n.indices) n[i] = kotlin.math.sqrt(n[i] / m)
-        return n
+        return brightnessBars(b, 48 * 64)
     }
 
     private fun nextThumb() {
@@ -209,4 +206,12 @@ class Viewfinder(private val catalog: FilterCatalog, private val onError: (Strin
 
         fun mul(a: FloatArray, b: FloatArray) = FloatArray(9) { i -> val c = i / 3; val r = i % 3; a[r] * b[c * 3] + a[r + 3] * b[c * 3 + 1] + a[r + 6] * b[c * 3 + 2] }
     }
+}
+
+/** 32 bars from black to white; square root keeps small amounts visible. */
+internal fun brightnessBars(rgba: ByteBuffer, count: Int): FloatArray {
+    val n = FloatArray(32)
+    for (i in 0 until count) { val l = (rgba.get(i * 4).toInt() and 255) * 54 + (rgba.get(i * 4 + 1).toInt() and 255) * 183 + (rgba.get(i * 4 + 2).toInt() and 255) * 19; n[l shr 11]++ }
+    val m = n.max(); for (i in n.indices) n[i] = kotlin.math.sqrt(n[i] / m)
+    return n
 }
