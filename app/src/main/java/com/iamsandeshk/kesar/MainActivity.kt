@@ -60,7 +60,8 @@ class MainActivity : ComponentActivity() {
             val a = Math.toDegrees(atan2(x, y).toDouble()).toFloat() + shell.turn; var d = ((a % 360) + 540) % 360 - 180
             if (abs(d) > 60) d = 0f
             val on = abs(d) < 1f; if (on && !level && shell.settings.level && shell.screen == Screen.Camera) shell.feel.play(Cue.LEVEL)
-            level = if (level) abs(d) < 1.6f else on; roll.value = d
+            level = if (level) abs(d) < 1.6f else on
+            val old = roll.value; if (old == null || abs(old - d) > .15f) roll.value = d          // no redraw for tremble
         }
     }
 

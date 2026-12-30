@@ -103,18 +103,32 @@ class Viewfinder(private val catalog: FilterCatalog, private val onError: (Strin
         val st = input ?: return
         st.updateTexImage(); st.getTransformMatrix(matrix)
         if (state.frozen && hasFrame) return
+        val t0 = System.nanoTime()
+        if (t0 < restUntil) return
         takeScene()
         develop(); draw(); frames++
+        pace(System.nanoTime() - t0)
         if (!hasFrame) { hasFrame = true; firstFrame?.invoke() }
         if (frames % 8 == 0) onHistogram?.invoke(histogram())
         repeat(2) { nextThumb() }
+    }
+
+    private var restUntil = 0L
+    private var cost = 0f
+    private var short = 1080f
+
+    /** On a slow GPU the viewfinder gets fewer pixels and leaves time for the controls. Photos are not affected. */
+    private fun pace(ns: Long) {
+        val ms = ns / 1e6f; cost = if (cost == 0f) ms else cost * .85f + ms * .15f
+        if (ms > 30) restUntil = System.nanoTime() + ns / 2
+        if (frames % 12 == 11 && cost > 36 && short > 400) { short = maxOf(400f, short * .72f); cost = 0f }
     }
 
     /** Camera buffer -> upright cropped scene, at most 1080 pixels on the short side. */
     private fun takeScene() {
         val s = state; val pw = min(bufW, bufH); val ph = maxOf(bufW, bufH)
         val c = centreCrop(pw, ph, s.ratio)
-        val k = min(1f, 1080f / c.w); val cw = (c.w * k).roundToInt(); val ch = (c.h * k).roundToInt()
+        val k = min(1f, short / c.w); val cw = (c.w * k).roundToInt(); val ch = (c.h * k).roundToInt()
         val side = s.turn % 180 != 0; val w = if (side) ch else cw; val h = if (side) cw else ch
         if (scene?.w != w || scene?.h != h) {
             scene?.let { pipe.delete(it) }; looked?.let { pipe.delete(it) }
