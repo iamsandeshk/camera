@@ -71,6 +71,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // The fastest rate the screen offers at its present size, for smoother controls.
+        @Suppress("DEPRECATION") val screen = if (Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay
+        screen?.let { d -> val now = d.mode; d.supportedModes.filter { it.physicalWidth == now.physicalWidth && it.physicalHeight == now.physicalHeight }.maxByOrNull { it.refreshRate }?.let { m -> window.attributes = window.attributes.apply { preferredDisplayModeId = m.modeId } } }
         shell = Shell(this, this, lifecycleScope); check()
         turning = object : OrientationEventListener(this) {
             override fun onOrientationChanged(o: Int) {

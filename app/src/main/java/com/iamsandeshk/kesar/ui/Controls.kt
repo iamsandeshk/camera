@@ -70,15 +70,15 @@ class Rolling { var at by mutableFloatStateOf(0f); var live by mutableStateOf(fa
 
 /** A gear seen from the side: one detent per filter, with inertia. A tap on either end moves one filter. */
 @Composable
-fun FilterWheel(index: Int, count: Int, name: String, modifier: Modifier, u: Dp, rolling: Rolling? = null, onIndex: (Int) -> Unit) {
-    val light = LocalLight.current; val feel = LocalFeel.current; val scope = rememberCoroutineScope(); val change by rememberUpdatedState(onIndex)
+fun FilterWheel(index: Int, count: Int, name: String, modifier: Modifier, u: Dp, rolling: Rolling? = null, on: Boolean = true, onCentre: () -> Unit = {}, onIndex: (Int) -> Unit) {
+    val light = LocalLight.current; val feel = LocalFeel.current; val scope = rememberCoroutineScope(); val change by rememberUpdatedState(onIndex); val centre by rememberUpdatedState(onCentre)
     val pos = remember { Animatable(index.toFloat()) }; var held by remember { mutableStateOf(false) }; var shown by remember { mutableIntStateOf(index) }
     LaunchedEffect(index) {
         if (Math.floorMod(shown, count) != index) {                                  // changed by a swipe or the drawer: roll there the short way
             val d = Math.floorMod(index - shown + count / 2, count) - count / 2; shown += d; pos.animateTo(shown.toFloat(), spring(.75f, 260f))
         }
     }
-    fun follow(v: Float) { val n = v.roundToInt(); if (n != shown) { shown = n; feel.play(Cue.WHEEL); change(Math.floorMod(n, count)) } }
+    fun follow(v: Float) { val n = v.roundToInt(); if (n != shown) { shown = n; feel.play(if (Math.floorMod(n, 10) == 0) Cue.FAMILY else Cue.WHEEL); change(Math.floorMod(n, count)) } }
     if (rolling != null) LaunchedEffect(Unit) { snapshotFlow { pos.value to (held || pos.isRunning) }.collect { (v, on) -> rolling.at = v; rolling.live = on } }
     val shape = RoundedCornerShape(u * 14)
     Box(modifier.size(u * 214, u * 58).trim(u * 14, u * 1.6f).pit(shape)
@@ -96,12 +96,13 @@ fun FilterWheel(index: Int, count: Int, name: String, modifier: Modifier, u: Dp,
                 held = false; val speed = -v.calculateVelocity().x / pitch
                 val tap = !coasting && far < 8.dp.toPx() && end.uptimeMillis - d.uptimeMillis < 300
                 val goal = if (tap) p.roundToInt() + (if (d.position.x < size.width * .36f) -1f else if (d.position.x > size.width * .64f) 1f else 0f) else (p + speed * .14f).roundToInt().toFloat()
+                if (tap && goal == p.roundToInt().toFloat()) { feel.play(Cue.SWITCH); centre() }
                 scope.launch { pos.animateTo(goal, spring(.62f, if (abs(goal - p) > 2) 60f else 380f), if (tap) 0f else speed) { follow(value) } }
             }
         }) {
         val warm by animateFloatAsState(if (held) 1f else 0f, tween(180), label = "held")
         Canvas(Modifier.fillMaxSize().padding(u * 4).apart().clip(RoundedCornerShape(u * 10))) { drum(pos.value, (u * 30).toPx(), light.value, warm) }
-        val glow by animateFloatAsState(if (held) 1f else .75f, label = "index")
+        val glow by animateFloatAsState(if (held) 1f else if (on) .85f else .22f, label = "index")
         Box(Modifier.align(Alignment.TopCenter).size(u * 3, u * 10).background(Amber.copy(alpha = glow), RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp)))
         Box(Modifier.align(Alignment.BottomCenter).size(u * 3, u * 6).background(Amber.copy(alpha = glow), RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)))
     }
@@ -122,12 +123,13 @@ fun ExposureDial(steps: Int, range: IntRange, stepEv: Float, modifier: Modifier,
             awaitEachGesture {
                 val d = awaitFirstDown(); d.consume(); val c = Offset(size.width / 2f, size.height / 2f)
                 fun a(o: Offset) = Math.toDegrees(atan2(o.y - c.y, o.x - c.x).toDouble()).toFloat()
-                var last = a(d.position); var t = now * deg; var moved = 0f; var shown = now
+                var stopped = false; var last = a(d.position); var t = now * deg; var moved = 0f; var shown = now
                 while (true) {
                     val e = awaitPointerEvent().changes.firstOrNull { it.id == d.id } ?: break
                     if (!e.pressed) break
                     var s = a(e.position) - last; if (s > 180) s -= 360; if (s < -180) s += 360
                     last = a(e.position); moved += abs(s); t = (t + s).coerceIn(lim.first * deg - 6, lim.last * deg + 6); free = t; e.consume()
+                    val hit = t <= lim.first * deg - 5 || t >= lim.last * deg + 5; if (hit && !stopped) feel.play(Cue.END); stopped = hit
                     val n = (t / deg).roundToInt().coerceIn(lim.first, lim.last); if (n != shown) { shown = n; feel.play(Cue.DIAL); change(n) }
                 }
                 free = null

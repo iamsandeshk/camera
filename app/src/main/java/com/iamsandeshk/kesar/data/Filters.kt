@@ -24,7 +24,10 @@ data class FilterRecipe(val id: String, val name: String, val family: String, va
 
 /** Slider positions, 0..100. Grain, glow and blur at 50 mean "as the recipe says". */
 @Serializable
-data class Look(val filter: String, val strength: Int = 100, val grain: Int = 50, val glow: Int = 50, val blur: Int = 50)
+data class Look(val filter: String, val strength: Int = 100, val grain: Int = 50, val glow: Int = 50, val blur: Int = 50) {
+    /** At strength 0 every pixel stays as the camera made it. */
+    val natural get() = strength == 0
+}
 
 class Lut(val size: Int, val curve: ShortBuffer, val cube: ShortBuffer)
 
@@ -43,6 +46,7 @@ class FilterCatalog(private val assets: AssetManager) {
 
     fun text(path: String) = assets.open(path).bufferedReader().use { it.readText() }
     operator fun get(id: String): FilterRecipe = byId[id] ?: all.first()
+    fun name(l: Look) = if (l.natural) "Natural" else this[l.filter].name
     fun index(id: String) = all.indexOfFirst { it.id == id }.coerceAtLeast(0)
 
     /** Values are 16-bit fractions; they are returned as half floats ready for the GPU. */

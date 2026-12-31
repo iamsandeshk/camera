@@ -48,7 +48,10 @@ class Shell(context: Context, owner: LifecycleOwner, val scope: CoroutineScope) 
 
     var settings by mutableStateOf(Settings()); private set
     var loaded by mutableStateOf(false); private set
-    var sheet by mutableStateOf(Sheet.NONE)
+    private var shownSheet by mutableStateOf(Sheet.NONE)
+    var sheet: Sheet
+        get() = shownSheet
+        set(v) { if (v != shownSheet) { if (v == Sheet.NONE) feel.play(Cue.CLOSE) else if (shownSheet == Sheet.NONE) feel.play(Cue.OPEN); shownSheet = v } }
     private var shownScreen by mutableStateOf<Screen>(Screen.Camera)
     var screen: Screen
         get() = shownScreen
@@ -74,7 +77,7 @@ class Shell(context: Context, owner: LifecycleOwner, val scope: CoroutineScope) 
         owner.lifecycle.addObserver(LifecycleEventObserver { _, e -> outer = e.targetState; follow() })
         view.onHistogram = { h -> scope.launch { histogram = h } }
         scope.launch {
-            settings = app.settings.flow.first(); loaded = true; feel.haptics = settings.haptics; feel.sounds = settings.sounds; show()
+            settings = app.settings.flow.first(); loaded = true; touch(); show()
             DevelopWorker.resume(app, library.photos.value, settings)
         }
         engine.screenFlash = object : androidx.camera.core.ImageCapture.ScreenFlash {
@@ -84,19 +87,24 @@ class Shell(context: Context, owner: LifecycleOwner, val scope: CoroutineScope) 
     }
 
     val filter get() = catalog[settings.look.filter]
+    /** What the display says: the filter in use, or Natural. */
+    val lookName get() = catalog.name(settings.shown)
+    private fun touch() { feel.haptics = settings.haptics; feel.sounds = settings.sounds; feel.whenSilent = settings.soundsWhenSilent; val l = settings.loudness / 100f; feel.loudness = l * l }
 
-    private fun show() { view.state = view.state.copy(look = settings.look, ratio = settings.ratio, original = comparing, turn = turn) }
+    private fun show() { view.state = view.state.copy(look = settings.shown, ratio = settings.ratio, original = comparing, turn = turn) }
 
     fun change(f: (Settings) -> Settings) {
-        settings = f(settings); feel.haptics = settings.haptics; feel.sounds = settings.sounds; show(); engine.apply(settings)
+        settings = f(settings); touch(); show(); engine.apply(settings)
         scope.launch(Dispatchers.IO) { app.settings.update { settings } }        // whichever write runs last stores the newest value
     }
 
     fun say(t: String, ms: Long = 1300) { note?.cancel(); message = t; note = scope.launch { delay(ms); message = null } }
 
-    fun select(id: String) { if (id != settings.look.filter) { change { it.copy(look = it.tweaks[id] ?: Look(id)) }; say(catalog[id].name, 900) } }
+    fun select(id: String) { if (id != settings.look.filter || !settings.filterOn) { change { it.copy(look = it.tweaks[id] ?: Look(id), filterOn = true) }; say(catalog[id].name, 900) } }
+    /** Natural leaves the photo as the camera made it; the wheel keeps its place for when the filter comes back. */
+    fun natural(on: Boolean = settings.filterOn) { if (on == settings.filterOn) { change { it.copy(filterOn = !on) }; say(lookName, 900) } }
     fun step(by: Int) { val n = catalog.all.size; feel.play(Cue.WHEEL); select(catalog.all[Math.floorMod(catalog.index(settings.look.filter) + by, n)].id) }
-    fun tweak(l: Look) = change { it.copy(look = l, tweaks = it.tweaks + (l.filter to l)) }
+    fun tweak(l: Look) = change { if (l.natural) it.copy(filterOn = false) else it.copy(look = l, filterOn = true, tweaks = it.tweaks + (l.filter to l)) }
     fun favourite(id: String) = change { it.copy(favourites = if (id in it.favourites) it.favourites - id else it.favourites + id) }
     fun compare(on: Boolean) { if (comparing != on) { comparing = on; show(); if (on) { note?.cancel(); message = "Original" } else message = null } }
     fun ratio() { feel.play(Cue.SWITCH); change { it.copy(ratio = if (it.ratio == Ratio.SQUARE) Ratio.FOUR_THREE else Ratio.SQUARE) } }
@@ -113,7 +121,7 @@ class Shell(context: Context, owner: LifecycleOwner, val scope: CoroutineScope) 
         val s = engine.state.value
         if (!s.ready || s.busy || s.error != null) { feel.play(Cue.REFUSE); return }
         timer = scope.launch {
-            for (i in settings.timer downTo 1) { countdown = i; feel.play(Cue.COUNT); delay(1000) }
+            for (i in settings.timer downTo 1) { countdown = i; feel.play(if (i == 1) Cue.LAST else Cue.COUNT); delay(1000) }
             countdown = 0
             scope.launch { take() }        // no longer cancellable once the camera is working
         }
@@ -121,8 +129,8 @@ class Shell(context: Context, owner: LifecycleOwner, val scope: CoroutineScope) 
 
     private suspend fun take() {
         try {
-            val p = engine.shoot(settings.look, settings.ratio) { blink++; feel.play(Cue.SHUTTER) }
-            DevelopWorker.enqueue(app, p.id, settings)
+            val p = engine.shoot(settings.shown, settings.ratio) { blink++; feel.play(Cue.SHUTTER) }
+            feel.play(Cue.WIND); DevelopWorker.enqueue(app, p.id, settings)
         } catch (e: Exception) {
             if (e is CancellationException && !scope.isActive) throw e
             android.util.Log.e("Kesar", "photo failed", e); feel.play(Cue.REFUSE); say("The photo was not taken. Please try again.", 3000)

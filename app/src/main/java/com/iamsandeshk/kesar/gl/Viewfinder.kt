@@ -46,6 +46,7 @@ class Viewfinder(private val catalog: FilterCatalog, private val onError: (Strin
     private var scene: Tex? = null
     private var looked: Tex? = null
     private var hasFrame = false
+    private var warm = false
     private var frames = 0
     private val matrix = FloatArray(16)
     @Volatile var state = ViewState(Look(catalog.all.first().id))
@@ -85,7 +86,7 @@ class Viewfinder(private val catalog: FilterCatalog, private val onError: (Strin
         oes?.let { pipe.delete(it) }; oes = null
     }
 
-    fun openWindow(s: Surface, w: Int, h: Int) = post { closeWindowNow(); window = egl.window(s); winW = w; winH = h; draw() }
+    fun openWindow(s: Surface, w: Int, h: Int) = post { closeWindowNow(); window = egl.window(s).also { egl.free(it) }; winW = w; winH = h; draw() }
     fun closeWindow(done: () -> Unit) { if (!handler.post { closeWindowNow(); done() }) done() }
     private fun closeWindowNow() { window?.let { egl.destroy(it) }; window = null }
 
@@ -105,12 +106,23 @@ class Viewfinder(private val catalog: FilterCatalog, private val onError: (Strin
         if (state.frozen && hasFrame) return
         val t0 = System.nanoTime()
         if (t0 < restUntil) return
+        // Never more than one unfinished frame on the GPU: the controls need it too.
+        if (behind()) { late++; return }
         takeScene()
         develop(); draw(); frames++
+        work = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0); glFlush()
         pace(System.nanoTime() - t0)
         if (!hasFrame) { hasFrame = true; firstFrame?.invoke() }
-        if (frames % 8 == 0) onHistogram?.invoke(histogram())
+        if (frames % 8 == 0) histogram() else if (frames % 8 == 4 && bars != 0) bars()?.let { onHistogram?.invoke(it) }
         repeat(2) { nextThumb() }
+    }
+
+    private var work = 0L
+    private var late = 0
+    private fun behind(): Boolean {
+        if (work == 0L) return false
+        if (glClientWaitSync(work, 0, 0) == GL_TIMEOUT_EXPIRED) return true
+        glDeleteSync(work); work = 0; return false
     }
 
     private var restUntil = 0L
@@ -121,7 +133,11 @@ class Viewfinder(private val catalog: FilterCatalog, private val onError: (Strin
     private fun pace(ns: Long) {
         val ms = ns / 1e6f; cost = if (cost == 0f) ms else cost * .85f + ms * .15f
         if (ms > 30) restUntil = System.nanoTime() + ns / 2
-        if (frames % 12 == 11 && cost > 36 && short > 400) { short = maxOf(400f, short * .72f); cost = 0f }
+        if (frames % 12 == 11) {
+            // Slow by either measure: long calls, or the GPU missing camera frames.
+            if ((cost > 36 || late > 8) && short > 400) { short = maxOf(400f, short * .72f); cost = 0f }
+            late = 0
+        }
     }
 
     /** Camera buffer -> upright cropped scene, at most 1080 pixels on the short side. */
@@ -142,15 +158,22 @@ class Viewfinder(private val catalog: FilterCatalog, private val onError: (Strin
         glBindTexture(GL_TEXTURE_2D, t.id); glGenerateMipmap(GL_TEXTURE_2D)
     }
 
+    /** Natural needs no film at all: the scene itself is shown. */
+    private val plain get() = state.original || state.look.natural
+    private val seen get() = if (plain) scene else looked
+
     private fun develop() {
         val sc = scene ?: return; val out = looked ?: return
-        val look = if (state.original) state.look.copy(strength = 0) else state.look
+        // One hidden rendering early on, so that the first filter appears without a pause.
+        if (plain && (warm || frames < 5)) return
+        warm = true
+        val look = state.look
         val r = catalog[look.filter]; val g = pipe.glow(sc, r.effects)
         pipe.into(out); pipe.film(r, look, g, sc, 0, 0, sc.w, sc.h, 0, 0, false); pipe.delete(g)
     }
 
     private fun draw() {
-        val win = window ?: return; val out = looked ?: return
+        val win = window ?: return; val out = seen ?: return
         egl.use(win); glBindFramebuffer(GL_FRAMEBUFFER, 0)
         glViewport(0, 0, winW, winH); glClearColor(0f, 0f, 0f, 1f); glClear(GL_COLOR_BUFFER_BIT)
         val side = state.turn % 180 != 0; val a = if (side) out.h / out.w.toFloat() else out.w / out.h.toFloat()
@@ -164,11 +187,22 @@ class Viewfinder(private val catalog: FilterCatalog, private val onError: (Strin
         val b = ByteBuffer.allocateDirect(w * h * 4); pipe.into(t); glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, b); return b
     }
 
-    private fun histogram(): FloatArray {
-        val o = looked!!; val t = pipe.target(48, 64, false); pipe.into(t)
+    /** Measured now, read a few frames later, so that nothing has to wait for the GPU. */
+    private var bars = 0
+    private fun histogram() {
+        if (bars == 0) { bars = IntArray(1).also { glGenBuffers(1, it, 0) }[0]; glBindBuffer(GL_PIXEL_PACK_BUFFER, bars); glBufferData(GL_PIXEL_PACK_BUFFER, 48 * 64 * 4, null, GL_STREAM_READ); glBindBuffer(GL_PIXEL_PACK_BUFFER, 0) }
+        val o = seen!!; val t = pipe.target(48, 64, false); pipe.into(t)
         show.use(); show.tex("uSrc", 0, o); show.m3("uMap", turnMap(0)); show.draw()
-        val b = readSmall(t, 48, 64); pipe.delete(t)
-        return brightnessBars(b, 48 * 64)
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, bars); glReadPixels(0, 0, 48, 64, GL_RGBA, GL_UNSIGNED_BYTE, 0); glBindBuffer(GL_PIXEL_PACK_BUFFER, 0)
+        pipe.delete(t)
+    }
+
+    private fun bars(): FloatArray? {
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, bars)
+        val m = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, 48 * 64 * 4, GL_MAP_READ_BIT) as? ByteBuffer
+        val r = m?.let { brightnessBars(it, 48 * 64) }
+        glUnmapBuffer(GL_PIXEL_PACK_BUFFER); glBindBuffer(GL_PIXEL_PACK_BUFFER, 0)
+        return r
     }
 
     private fun nextThumb() {
@@ -182,7 +216,7 @@ class Viewfinder(private val catalog: FilterCatalog, private val onError: (Strin
 
     /** The scene without any filter, for tests and the shutter animation. */
     fun snapshot(filtered: Boolean, done: (Bitmap?) -> Unit) = post {
-        val t = if (filtered) looked else scene
+        val t = if (filtered) seen else scene
         if (t == null) { done(null); return@post }
         val out = pipe.target(t.w, t.h, false); pipe.into(out); show.use(); show.tex("uSrc", 0, t); show.m3("uMap", FLIP); show.draw()
         val b = readSmall(out, t.w, t.h); pipe.delete(out)

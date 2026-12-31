@@ -13,7 +13,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-class Tex(val id: Int, val w: Int, val h: Int, val target: Int = GL_TEXTURE_2D)
+class Tex(val id: Int, val w: Int, val h: Int, val target: Int = GL_TEXTURE_2D, val kind: Int = 0)
 
 class Program(vertex: String, fragment: String) {
     private val id = glCreateProgram()
@@ -83,10 +83,20 @@ class FilmPipeline(private val catalog: FilterCatalog) {
         if (target == GL_TEXTURE_3D) glTexParameteri(target, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE)
     }
 
-    fun target(w: Int, h: Int, high: Boolean = halfFloat, mip: Boolean = false) =
-        if (high) texture(w, h, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, mip = mip) else texture(w, h, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, mip = mip)
+    /** Small targets are needed again in the next frame, so they are kept instead of being made anew each time. */
+    private val spare = ArrayList<Tex>()
 
-    fun delete(vararg t: Tex) = t.forEach { glDeleteTextures(1, intArrayOf(it.id), 0) }
+    fun target(w: Int, h: Int, high: Boolean = halfFloat, mip: Boolean = false): Tex {
+        val kind = 1 + (if (high) 1 else 0) + (if (mip) 2 else 0)
+        val i = spare.indexOfLast { it.w == w && it.h == h && it.kind == kind }; if (i >= 0) return spare.removeAt(i)
+        val t = if (high) texture(w, h, GL_RGBA16F, GL_RGBA, GL_HALF_FLOAT, mip = mip) else texture(w, h, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, mip = mip)
+        return Tex(t.id, w, h, kind = kind)
+    }
+
+    fun delete(vararg t: Tex) = t.forEach {
+        if (it.kind != 0 && it.w * it.h <= 500_000) { spare += it; if (spare.size > 24) glDeleteTextures(1, intArrayOf(spare.removeAt(0).id), 0) }
+        else glDeleteTextures(1, intArrayOf(it.id), 0)
+    }
 
     fun into(t: Tex) {
         glBindFramebuffer(GL_FRAMEBUFFER, fbo)
@@ -112,6 +122,7 @@ class FilmPipeline(private val catalog: FilterCatalog) {
 
     /** Glow is soft by nature, so it is always made from the same small copy whatever the photo's size. src needs mipmaps. */
     fun glow(src: Tex, e: Effects): Glow {
+        if (e.diffusion == 0f && e.halation == 0f && e.bloom == 0f) return Glow(none, none, none)          // nothing to glow
         val k = PROXY.toFloat() / min(src.w, src.h)
         val w = (src.w * k).roundToInt(); val h = (src.h * k).roundToInt()
         val small = target(w, h); into(small); copy.use(); copy.tex("uSrc", 0, src); copy.f("uLod", max(0f, log2(1 / k))); copy.draw()
@@ -124,7 +135,9 @@ class FilmPipeline(private val catalog: FilterCatalog) {
         return Glow(soft, halo, bloom)
     }
 
-    fun delete(g: Glow) = delete(g.soft, g.halo, g.bloom)
+    private val none by lazy { target(4, 4, false).also { into(it); glClearColor(0f, 0f, 0f, 1f); glClear(GL_COLOR_BUFFER_BIT) } }
+
+    fun delete(g: Glow) { if (g.soft !== none) delete(g.soft, g.halo, g.bloom) }
 
     private fun lut(r: FilterRecipe): Pair<Tex, Tex> = luts.getOrPut(r.id) {
         val l = catalog.lut(r); sizes[r.id] = l.size

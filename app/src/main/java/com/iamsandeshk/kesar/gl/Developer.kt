@@ -113,7 +113,7 @@ class MasterSource(private val f: Rgb48File) : PictureSource {
 
 /** Renders finished pictures off screen. Create, use and close on one thread. */
 class Developer(private val catalog: FilterCatalog) : Closeable {
-    private val egl = Egl()
+    private val egl = Egl(patient = true)
     private val pipe = FilmPipeline(catalog)
 
     /**

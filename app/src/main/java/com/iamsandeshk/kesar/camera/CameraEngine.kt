@@ -22,6 +22,8 @@ import androidx.camera.core.*
 import androidx.camera.core.resolutionselector.AspectRatioStrategy
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.extensions.ExtensionMode
+import androidx.camera.extensions.ExtensionsManager
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.lifecycle.awaitInstance
 import androidx.core.content.ContextCompat
@@ -65,6 +67,9 @@ data class CameraState(
     /** Upright size of the untouched photo that the shutter would take now. */
     val photoSize: Size? = null,
     val method: Method = Method.SINGLE,
+    /** Name of the maker's processing mode in use, when the phone opens one to apps. */
+    val maker: String? = null,
+    val hasNight: Boolean = false, val hasRaw: Boolean = false,
 )
 
 enum class Method { SINGLE, BURST, JPEG_BURST, FULL_SENSOR }
@@ -105,6 +110,37 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
     /** The first stream set each camera accepted; the refused ones before it are not tried again. */
     private val accepted = HashMap<List<Any?>, Int>()
 
+    // The maker's own photo modes (HDR, Auto, Night), offered to apps through CameraX Extensions.
+    private var extensions: ExtensionsManager? = null
+    private val modes = HashMap<String, List<Int>>()
+    private val refused = HashSet<Pair<String, Int>>()
+    private val makerZoom = HashMap<Pair<String, Int>, Range<Float>>()
+    private val makerEv = HashMap<Pair<String, Int>, Boolean>()
+    private var mode = ExtensionMode.NONE
+
+    private fun only(u: CameraUnit) = CameraSelector.Builder().addCameraFilter { l -> l.filter { Camera2CameraInfo.from(it).cameraId == u.id } }.build()
+
+    private suspend fun findModes(p: ProcessCameraProvider, all: List<CameraUnit>) {
+        try {
+            val x = extensions ?: withTimeoutOrNull(4000 * patience) {
+                val f = ExtensionsManager.getInstanceAsync(context, p)
+                suspendCancellableCoroutine<ExtensionsManager> { k -> f.addListener({ runCatching { f.get() }.fold({ if (k.isActive) k.resume(it) }, { if (k.isActive) k.resumeWithException(it) }) }, main) }
+            }?.also { extensions = it } ?: return
+            for (u in all) if (u.id !in modes) modes[u.id] = withContext(Dispatchers.Default) { listOf(ExtensionMode.AUTO, ExtensionMode.HDR, ExtensionMode.NIGHT).filter { x.isExtensionAvailable(only(u), it) } }
+            android.util.Log.i("Kesar", "maker modes $modes")
+        } catch (e: Exception) { if (e is CancellationException) throw e; android.util.Log.w("Kesar", "the phone's extra photo modes are not usable", e) }
+    }
+
+    /** The maker mode that fits the present settings; NONE where it would ignore something the person has set. */
+    private fun makerMode(): Int {
+        val s = state.value; val has = modes[unit.id].orEmpty().filter { (unit.id to it) !in refused }
+        if (settings.capture != Capture.PHONE || settings.raw || settings.flash != Flash.OFF || s.manual != Manual()) return ExtensionMode.NONE
+        val m = (if (settings.night) listOf(ExtensionMode.NIGHT, ExtensionMode.AUTO, ExtensionMode.HDR) else listOf(ExtensionMode.AUTO, ExtensionMode.HDR)).firstOrNull { it in has } ?: return ExtensionMode.NONE
+        val z = s.zoom / unit.base; val r = makerZoom[unit.id to m]
+        if (r != null && (z < r.lower * .99f || z > r.upper * 1.01f)) return ExtensionMode.NONE
+        return if (s.ev != 0 && makerEv[unit.id to m] == false) ExtensionMode.NONE else m
+    }
+
     suspend fun start(s: Settings, front: Boolean = false) = changing.withLock {
         settings = s
         try {
@@ -127,6 +163,7 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
     private suspend fun pick(p: ProcessCameraProvider, front: Boolean) {
         val all = side(p, front); val other = side(p, !front).isNotEmpty()
         check(all.isNotEmpty()) { "no camera" }
+        findModes(p, all)
         units = all; unit = all[0]
         val lenses = all.flatMap { it.lenses }.sortedBy { it.zoom }
         _state.update {
@@ -149,17 +186,18 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
 
     /** Exposures this long are taken as one photo. */
     private val slow get() = (state.value.manual.shutterNs ?: 0) > 125_000_000
-    private fun plan(): List<Any?> = listOf(unit.id, settings.burst && !slow, settings.flash)
+    private fun plan(): List<Any?> = listOf(unit.id, settings.capture, slow, settings.flash, settings.raw, makerMode())
 
-    private fun selector(size: Size? = null) = ResolutionSelector.Builder()
+    private fun selector(size: Size? = null, largest: Boolean = settings.capture != Capture.PHONE) = ResolutionSelector.Builder()
         .setAspectRatioStrategy(AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY)
         .setResolutionStrategy(size?.let { ResolutionStrategy(it, ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER) } ?: ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
-        .apply { if (size == null) setAllowedResolutionMode(ResolutionSelector.PREFER_HIGHER_RESOLUTION_OVER_CAPTURE_RATE) }
+        // Sizes beyond the normal list skip the phone's HDR and noise processing, so they are only used when asked for.
+        .apply { if (size == null && largest) setAllowedResolutionMode(ResolutionSelector.PREFER_HIGHER_RESOLUTION_OVER_CAPTURE_RATE) }
         .build()
 
-    private fun preview(): Preview {
+    private fun preview(report: Boolean = true): Preview {
         val b = Preview.Builder().setResolutionSelector(selector(Size(1440, 1080)))
-        Camera2Interop.Extender(b).setSessionCaptureCallback(object : CameraCaptureSession.CaptureCallback() {
+        if (report) Camera2Interop.Extender(b).setSessionCaptureCallback(object : CameraCaptureSession.CaptureCallback() {
             override fun onCaptureCompleted(s: CameraCaptureSession, q: CaptureRequest, r: TotalCaptureResult) = note(FrameFacts.of(r))
         })
         return b.build().also { p ->
@@ -167,6 +205,13 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
                 view.openInput(q.resolution.width, q.resolution.height) { s -> q.provideSurface(s, main) { view.closeInput(it.surface) } }
             }
         }
+    }
+
+    /** Asks for the slow, careful version of the phone's noise reduction and sharpening, where it lists one. */
+    private fun finest(b: ImageCapture.Builder) {
+        val c = unit.chars; val x = Camera2Interop.Extender(b)
+        if (c[android.hardware.camera2.CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES]?.contains(CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY) == true) x.setCaptureRequestOption(CaptureRequest.NOISE_REDUCTION_MODE, CameraMetadata.NOISE_REDUCTION_MODE_HIGH_QUALITY)
+        if (c[android.hardware.camera2.CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES]?.contains(CameraMetadata.EDGE_MODE_HIGH_QUALITY) == true) x.setCaptureRequestOption(CaptureRequest.EDGE_MODE, CameraMetadata.EDGE_MODE_HIGH_QUALITY)
     }
 
     private var shown = 0L
@@ -185,45 +230,65 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
     private fun bind() {
         val p = provider ?: return
         val flashOn = settings.flash == Flash.ON
-        val pick = CameraSelector.Builder().addCameraFilter { l -> l.filter { Camera2CameraInfo.from(it).cameraId == unit.id } }.build()
+        val pick = only(unit)
         val info = p.getCameraInfo(pick)
         val raw = ImageCapture.OUTPUT_FORMAT_RAW_JPEG in ImageCapture.getImageCaptureCapabilities(info).supportedOutputFormats
         fun still(withRaw: Boolean) = ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY).setJpegQuality(100).setResolutionSelector(selector())
-            .apply { if (withRaw) setOutputFormat(ImageCapture.OUTPUT_FORMAT_RAW_JPEG) }.build()
+            .apply { if (withRaw) setOutputFormat(ImageCapture.OUTPUT_FORMAT_RAW_JPEG); finest(this) }.build()
         fun stream() = ImageAnalysis.Builder().setResolutionSelector(selector()).setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888).build()
 
-        val wantBurst = settings.burst && !flashOn && !slow
+        val wantBurst = settings.capture == Capture.BURST && !flashOn && !slow; val wanted = makerMode()
         val tries = buildList<Triple<ImageCapture?, ImageAnalysis?, Boolean>> {
+            if (wanted != ExtensionMode.NONE) add(Triple(ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY).setJpegQuality(100).setResolutionSelector(selector()).build(), null, false))
             if (wantBurst && streams) { add(Triple(still(false), stream(), false)); if (settings.flash == Flash.OFF) add(Triple(null, stream(), false)) }
             // A burst of JPEGs needs the plain mode: RAW + JPEG cannot deliver a JPEG alone.
-            if (raw && !wantBurst) add(Triple(still(true), null, true))
+            if (raw && settings.raw && !wantBurst) add(Triple(still(true), null, true))
             add(Triple(still(false), null, false))
         }
         val best = unit.chars[android.hardware.camera2.CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP]?.let { m ->
             val j = m.getOutputSizes(android.graphics.ImageFormat.JPEG).orEmpty().toList() + m.getHighResolutionOutputSizes(android.graphics.ImageFormat.JPEG).orEmpty()
             CameraUnit.biggest(j.filter { abs(it.width * 3 - it.height * 4) < it.height / 10 })
         }
-        camera = null; trouble?.cancel()
-        val sort = plan() + streams; val skip = accepted[sort] ?: 0
+        val normal = CameraUnit.biggest(unit.chars[android.hardware.camera2.CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP]?.getOutputSizes(android.graphics.ImageFormat.JPEG)?.filter { abs(it.width * 3 - it.height * 4) < it.height / 10 })
+        camera = null; trouble?.cancel(); mode = ExtensionMode.NONE
+        synchronized(facts) { facts.clear() }; _state.update { it.copy(iso = null, shutterNs = null) }
+        val evNormal = info.exposureState.let { it.exposureCompensationRange to it.exposureCompensationStep.toFloat() }
+        val sort = plan() + streams; val skip = if (wanted == ExtensionMode.NONE) accepted[sort] ?: 0 else 0
         for ((i, t) in tries.withIndex()) {
             if (i < skip) continue
             val (c, a, r) = t
             p.unbindAll()
+            if (wanted != ExtensionMode.NONE && i == 0) {
+                val key = unit.id to wanted
+                // Some phones refuse a maker mode together with live reports of ISO and shutter; the mode matters more.
+                val cam = listOf(true, false).firstNotNullOfOrNull { report ->
+                    try { p.bindToLifecycle(owner, extensions!!.getExtensionEnabledCameraSelector(pick, wanted), preview(report), c!!) } catch (e: Exception) { android.util.Log.w("Kesar", "maker mode $wanted refused (reports: $report)", e); p.unbindAll(); null }
+                }
+                if (cam == null) { refused += key; continue }
+                val got = c!!.resolutionInfo?.resolution
+                // Better processing must not cost resolution.
+                if (got == null || normal != null && CameraUnit.area(got) < CameraUnit.area(normal) * 0.9) { android.util.Log.i("Kesar", "maker mode $wanted offers only $got, not used"); refused += key; continue }
+                cam.cameraInfo.zoomState.value?.let { makerZoom[key] = Range(it.minZoomRatio, maxOf(it.minZoomRatio, it.maxZoomRatio)) }
+                makerEv[key] = cam.cameraInfo.exposureState.isExposureCompensationSupported
+                if (makerMode() != wanted) continue
+                camera = cam; capture = c; analysis = null; rawToo = false; mode = wanted
+                break
+            }
             val cam = try { p.bindToLifecycle(owner, pick, *listOfNotNull(preview(), c, a).toTypedArray()) } catch (e: IllegalArgumentException) { continue }
             val full = c?.resolutionInfo?.resolution ?: best
             val got = a?.resolutionInfo?.resolution
             val fits = Runtime.getRuntime().maxMemory() * 0.7 > (got?.let { CameraUnit.area(it) } ?: 0) * 6.5
             if (a != null && (got == null || full != null && CameraUnit.area(got) < CameraUnit.area(full) * 0.98 || !fits)) continue
-            camera = cam; capture = c; analysis = a; rawToo = r; accepted[sort] = i
+            camera = cam; capture = c; analysis = a; rawToo = r; if (wanted == ExtensionMode.NONE) accepted[sort] = i
             break
         }
         val cam = camera ?: return fail("This camera refused every photo mode.")
         bound = plan(); rotate(); flashMode()
         cam.cameraControl.setZoomRatio((state.value.zoom / unit.base).coerceIn(unit.zoom.lower, unit.zoom.upper))
-        val e = cam.cameraInfo.exposureState
         _state.update {
-            it.copy(ready = true, error = null, evRange = e.exposureCompensationRange, evStep = e.exposureCompensationStep.toFloat(), hasFlash = unit.hasFlash || unit.front,
-                isoRange = unit.iso, shutterRange = unit.shutter, whiteBalance = unit.whiteBalance, kelvinRange = unit.kelvin)
+            it.copy(ready = true, error = null, evRange = evNormal.first, evStep = evNormal.second, hasFlash = unit.hasFlash || unit.front,
+                isoRange = unit.iso, shutterRange = unit.shutter, whiteBalance = unit.whiteBalance, kelvinRange = unit.kelvin,
+                maker = when (mode) { ExtensionMode.AUTO -> "Auto"; ExtensionMode.HDR -> "HDR"; ExtensionMode.NIGHT -> "Night"; else -> null }, hasNight = ExtensionMode.NIGHT in modes[unit.id].orEmpty(), hasRaw = raw)
         }
         if (state.value.ev != 0) cam.cameraControl.setExposureCompensationIndex(state.value.ev)
         push(); publishMethod()
@@ -245,8 +310,8 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
         val s = state.value
         return when {
             (unit.hasFlash || unit.front) && capture != null && flashWanted() -> Method.SINGLE
-            settings.fullSensor && unit.fullSensor != null && Build.VERSION.SDK_INT >= 31 && abs(s.zoom / unit.base - 1) < 0.02f -> Method.FULL_SENSOR
-            !settings.burst || slow -> if (capture != null) Method.SINGLE else Method.BURST
+            settings.capture == Capture.FULL && unit.fullSensor != null && Build.VERSION.SDK_INT >= 31 && abs(s.zoom / unit.base - 1) < 0.02f -> Method.FULL_SENSOR
+            settings.capture != Capture.BURST || slow -> if (capture != null) Method.SINGLE else Method.BURST
             analysis != null -> Method.BURST
             else -> Method.JPEG_BURST
         }
@@ -264,11 +329,11 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
         val v = z.coerceIn(s.zoomRange.lower, s.zoomRange.upper)
         val best = units.filter { it.base <= v * 1.001f && it.base * it.zoom.lower <= v * 1.001f }.maxByOrNull { it.base } ?: units.minBy { it.base }
         _state.update { it.copy(zoom = v) }
-        if (best !== unit) { unit = best; bind() } else camera?.cameraControl?.setZoomRatio((v / unit.base).coerceIn(unit.zoom.lower, unit.zoom.upper))
+        if (best !== unit || plan() != bound) { unit = best; bind() } else camera?.cameraControl?.setZoomRatio((v / unit.base).coerceIn(unit.zoom.lower, unit.zoom.upper))
         publishMethod()
     }
 
-    fun ev(i: Int) { val v = i.coerceIn(state.value.evRange.lower, state.value.evRange.upper); if (v != state.value.ev) { _state.update { it.copy(ev = v) }; camera?.cameraControl?.setExposureCompensationIndex(v) } }
+    fun ev(i: Int) { val v = i.coerceIn(state.value.evRange.lower, state.value.evRange.upper); if (v != state.value.ev) { _state.update { it.copy(ev = v) }; if (camera != null && plan() != bound && !state.value.busy) bind() else camera?.cameraControl?.setExposureCompensationIndex(v) } }
 
     /** Position inside the full upright 3:4 frame, 0..1. */
     fun focus(x: Float, y: Float, lock: Boolean, done: (Boolean) -> Unit) {
@@ -283,7 +348,7 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
 
     fun unlock() { setLocked(false); camera?.cameraControl?.cancelFocusAndMetering() }
     private fun setLocked(v: Boolean) { if (state.value.locked != v) { _state.update { it.copy(locked = v) }; push() } }
-    fun manual(m: Manual) { _state.update { it.copy(manual = m) }; if (plan() != bound && !state.value.busy && camera != null) bind() else push(); publishMethod() }
+    fun manual(m: Manual) { _state.update { it.copy(manual = m) }; if (camera != null && plan() != bound && !state.value.busy) bind() else push(); publishMethod() }
 
     /** Only keys this camera supports are ever set. */
     private fun options(): Map<CaptureRequest.Key<*>, Any> = buildMap {
@@ -303,7 +368,10 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
     @Suppress("UNCHECKED_CAST")
     private fun push() {
         val b = CaptureRequestOptions.Builder(); options().forEach { (k, v) -> b.setCaptureRequestOption(k as CaptureRequest.Key<Any>, v) }
-        camera?.let { Camera2CameraControl.from(it.cameraControl).setCaptureRequestOptions(b.build()) }
+        camera?.let { c ->
+            // Maker modes may not take single settings; focus and metering still work there.
+            if (mode == ExtensionMode.NONE) Camera2CameraControl.from(c.cameraControl).setCaptureRequestOptions(b.build()) else runCatching { Camera2CameraControl.from(c.cameraControl).setCaptureRequestOptions(b.build()) }
+        }
     }
 
     val fullSensor: Size? get() = if (this::unit.isInitialized) unit.fullSensor else null
@@ -324,7 +392,8 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
 
     // ---------------------------------------------------------------- shutter
     /** Takes one picture and stores its untouched frames. [exposed] runs when the picture has really been taken. */
-    suspend fun shoot(look: Look, ratio: Ratio, exposed: () -> Unit): Photo {
+    suspend fun shoot(look: Look, ratio: Ratio, onExposed: () -> Unit): Photo {
+        var told = false; val exposed = { if (!told) { told = true; onExposed() } }
         check(state.value.ready && !state.value.busy) { "camera is not ready" }
         _state.update { it.copy(busy = true) }
         val now = System.currentTimeMillis(); val id = now.toString()
@@ -338,13 +407,18 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
                     if (e is CancellationException) throw e
                     android.util.Log.w("Kesar", "full-sensor photo failed, using the normal mode", e); null
                 }
-                if (shot == null) m = if (analysis != null) Method.BURST else if (settings.burst) Method.JPEG_BURST else Method.SINGLE
+                if (shot == null) m = if (analysis != null) Method.BURST else Method.SINGLE
             }
             if (shot == null) shot = when (m) {
                 Method.BURST -> burst(base, exposed)
                 Method.JPEG_BURST -> jpegs(base, exposed)
-                else -> single(base, exposed)
+                else -> try { single(base, exposed) } catch (e: Exception) {
+                    if (e is CancellationException || mode == ExtensionMode.NONE) throw e
+                    // The maker's mode failed: take this photo the normal way and stay there.
+                    android.util.Log.w("Kesar", "maker mode failed, using the normal mode", e); refused += unit.id to mode; bind(); single(base, exposed)
+                }
             }
+            exposed()          // some maker modes never report the moment itself
             return library.put(shot)
         } catch (e: Throwable) {
             library.dir(id).deleteRecursively(); throw e

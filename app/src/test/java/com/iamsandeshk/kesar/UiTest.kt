@@ -135,6 +135,24 @@ class UiTest {
         node("Filter wheel").performTouchInput { click(center) }; rule.waitForIdle(); assertEquals(from, now())
     }
 
+    @Test fun startsNaturalAndTheWheelSwitchesTheFilter() {
+        begin(); val first = shell.settings.look.filter
+        assertTrue("a normal photo must not be filtered", shell.settings.shown.natural); assertEquals(Capture.PHONE, shell.settings.capture); assertEquals("Natural", shell.lookName)
+        node("Filter wheel").performTouchInput { click(center) }; rule.waitForIdle(); assertEquals(Look(first), shell.settings.shown)
+        node("Filter wheel").performTouchInput { click(center) }; rule.waitForIdle(); assertTrue(shell.settings.shown.natural)
+        node("Filter wheel").performTouchInput { click(Offset(width * .9f, centerY)) }; rule.waitForIdle(); assertFalse(shell.settings.shown.natural); assertNotEquals(first, shell.settings.shown.filter)
+        rule.runOnIdle { shell.sheet = Sheet.FILTERS }; rule.waitForIdle()
+        node("Natural, no filter").performClick(); rule.waitForIdle(); assertTrue(shell.settings.shown.natural); shot("filters-natural")
+        node("Strength").performTouchInput { click(Offset(width * .8f, centerY)) }; rule.waitForIdle(); assertTrue(shell.settings.filterOn && shell.settings.look.strength in 60..95)
+    }
+
+    /** Someone who already has the app keeps their choices but gets the better photos. */
+    @Test fun oldSettingsMoveToTheNewDefaults() {
+        val old = """{"png":false,"fullSensor":true,"burst":true,"lensZoom":true,"grid":true,"look":{"filter":"meadow_clover","strength":80},"sounds":true}"""
+        val s = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; coerceInputValues = true }.decodeFromString<Settings>(old)
+        assertEquals(Capture.PHONE, s.capture); assertTrue(s.shown.natural); assertTrue(s.grid); assertFalse(s.png); assertEquals("meadow_clover", s.look.filter)
+    }
+
     @Test fun lightStaysAboveTheWorld() {
         val up = lightFrom(0f, 9.81f); val right = lightFrom(9.81f, 0f); val left = lightFrom(-9.81f, 0f); val flat = lightFrom(0f, 0f)
         assertTrue("$up", up.y < -.7f && up.x < 0); assertTrue("$right", right.x > .8f); assertTrue("$left", left.x < -.8f); assertEquals(RestLight.x, flat.x, .01f); assertEquals(RestLight.y, flat.y, .01f)
@@ -189,7 +207,7 @@ class UiTest {
         node("JPEG 100").performTouchInput { click() }; rule.waitForIdle(); assertFalse(shell.settings.png)
         node("Volume keys take photos").performScrollTo().performTouchInput { click() }; rule.waitForIdle(); assertFalse(shell.settings.volumeShutter)
         node("Haptics").performScrollTo().performTouchInput { click() }; rule.waitForIdle(); assertFalse(shell.feel.haptics)
-        node("Mechanical sounds").performScrollTo().performTouchInput { click() }; rule.waitForIdle(); assertFalse(shell.feel.sounds)
+        node("Camera sounds").performScrollTo().performTouchInput { click() }; rule.waitForIdle(); assertFalse(shell.feel.sounds)
     }
 
     @Test fun filterDrawerSlidersAndFavourites() {

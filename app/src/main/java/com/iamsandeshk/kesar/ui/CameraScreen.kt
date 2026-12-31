@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -93,7 +94,7 @@ private fun CameraDeck(shell: Shell, cam: CameraState, photos: List<Photo>, roll
             val rolling = remember { Rolling() }
             Finder(shell, cam, roll, rolling, Modifier.offset(u * 12, y1 + u * 66), u)
             LcdStrip(shell, cam, Modifier.offset(u * 12, y1 + u * 556), u)
-            FilterWheel(shell.catalog.index(s.look.filter), shell.catalog.all.size, shell.filter.name, Modifier.offset(u * 12, y2 + u * 614), u, rolling) { shell.select(shell.catalog.all[it].id) }
+            FilterWheel(shell.catalog.index(s.look.filter), shell.catalog.all.size, shell.lookName, Modifier.offset(u * 12, y2 + u * 614), u, rolling, s.filterOn, { shell.natural() }) { shell.select(shell.catalog.all[it].id) }
             LensSlider(cam.zoom, cam.lenses.map { it.zoom }, cam.zoomRange.upper, Modifier.offset(u * 236, y2 + u * 614), u) { shell.engine.zoom(it) }
             val latest = photos.firstOrNull(); val thumb = latest?.let { rememberImage(shell.library.thumb(it.id), it.exports.size) }
             FilmFrame(thumb, latest?.id, photos.any { it.stage == Stage.WAITING || it.stage == Stage.WORKING }, Modifier.offset(u * 14, y2 + u * 700), u) { shell.screen = Screen.Gallery }
@@ -106,7 +107,7 @@ private fun CameraDeck(shell: Shell, cam: CameraState, photos: List<Photo>, roll
         }
         AnimatedVisibility(shell.sheet != Sheet.NONE, Modifier.fillMaxSize(), enter = fadeIn(), exit = fadeOut()) { Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitEachGesture { awaitFirstDown(); shell.sheet = Sheet.NONE } }) }
         SheetHost(shell.sheet == Sheet.FILTERS) {
-            FilterPanel(shell.catalog, s.look, s.favourites, shell.thumbs, shell::live, shell::favourite, { feelTap(shell); shell.select(it) }, shell::tweak) { shell.sheet = Sheet.NONE }
+            FilterPanel(shell.catalog, s.shown, s.favourites, shell.thumbs, shell::live, shell::favourite, { feelTap(shell); shell.select(it) }, shell::tweak, onNatural = { shell.natural(true) }) { shell.sheet = Sheet.NONE }
         }
         SheetHost(shell.sheet == Sheet.SETTINGS) { SettingsPanel(shell, cam) }
         SheetHost(shell.sheet == Sheet.MANUAL) { ManualPanel(shell, cam) }
@@ -136,11 +137,11 @@ private fun Finder(shell: Shell, cam: CameraState, roll: State<Float?>, rolling:
     val zoomNow by rememberUpdatedState(cam.zoom); val square by rememberUpdatedState(s.ratio == Ratio.SQUARE)
     fun focus(o: Offset, w: Float, h: Float, lock: Boolean) {
         spot = o; good = null; scope.launch { pulse.snapTo(1.35f); pulse.animateTo(1f, spring(.45f, 500f)) }
-        shell.engine.focus(o.x / w, o.y / h, lock) { good = it }
+        shell.engine.focus(o.x / w, o.y / h, lock) { good = it; if (it && !lock) shell.feel.play(Cue.FOCUS) }
     }
     Box(modifier.size(u * 368, u * 482).trim(u * 30, u * 2).pit(RoundedCornerShape(u * 30), Color(0xFF060606)), Alignment.Center) {
         Box(Modifier.size(u * 352, u * 352 * 4 / 3).clip(RoundedCornerShape(u * 23)).background(Color.Black)
-            .semantics { contentDescription = "Viewfinder"; stateDescription = shell.filter.name }
+            .semantics { contentDescription = "Viewfinder"; stateDescription = shell.lookName }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val d = awaitFirstDown(); val slop = 10.dp.toPx(); var moved = Offset.Zero; var pinched = false; var swiped = false; var held = false
@@ -213,7 +214,7 @@ private fun Finder(shell: Shell, cam: CameraState, roll: State<Float?>, rolling:
             if (err != null) Column(Modifier.align(Alignment.Center).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Label(err, size = 16.sp, color = Coral, align = TextAlign.Center); Spacer(Modifier.height(14.dp))
                 if (shell.problem == null) Pill("Try again", Modifier.size(150.dp, 48.dp)) { scope.launch { shell.engine.start(shell.settings, cam.front) } }
-            } else shell.message?.takeIf { it != shell.filter.name || !rolling.live }?.let { m ->
+            } else shell.message?.takeIf { it != shell.lookName || !rolling.live }?.let { m ->
                 Box(Modifier.align(Alignment.TopCenter).offset(y = u * (12 + 58 * doors)).background(Color(0xB8000000), RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 5.dp)) { Label(m, size = 15.sp, bold = true) }
             }
         }
@@ -250,7 +251,7 @@ private fun LcdStrip(shell: Shell, cam: CameraState, modifier: Modifier, u: Dp) 
             else Label(v, size = big, color = if (hot) Color(0xFFFFE2B0) else Lcd, family = Condensed, bold = true, lines = 1) }
     }
     Row(modifier.size(u * 368, u * 50).trim(u * 13, u * 1.6f).pit(shape, Color(0xFF1B150B)).glass(shape).padding(horizontal = u * 13), Arrangement.spacedBy(u * 6), Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { Cell(shell.filter.family, shell.filter.name, null, "Filter", slides = true) { shell.sheet = Sheet.FILTERS } }
+        Box(Modifier.weight(1f)) { Cell(if (s.filterOn) shell.filter.family else "No filter", shell.lookName, null, "Filter", slides = true) { shell.sheet = Sheet.FILTERS } }
         Cell("Ratio", s.ratio.label, u * 34, "Ratio", slides = true) { shell.ratio() }
         val m = cam.manual
         Cell("ISO", "${m.iso ?: cam.iso ?: "–"}", u * 40, "ISO", m.iso != null) { shell.sheet = Sheet.MANUAL }
@@ -292,13 +293,19 @@ fun ColumnScope.PanelHead(title: String, action: String, onAction: () -> Unit) =
 }
 
 @Composable
-fun ColumnScope.FilterPanel(catalog: FilterCatalog, look: Look, favourites: Set<String>, thumbs: Map<String, ImageBitmap>, live: (List<String>) -> Unit, onFavourite: (String) -> Unit, onSelect: (String) -> Unit, onTweak: (Look) -> Unit, action: String = "Done", onDone: () -> Unit) {
+fun ColumnScope.FilterPanel(catalog: FilterCatalog, look: Look, favourites: Set<String>, thumbs: Map<String, ImageBitmap>, live: (List<String>) -> Unit, onFavourite: (String) -> Unit, onSelect: (String) -> Unit, onTweak: (Look) -> Unit, action: String = "Done", onNatural: () -> Unit = { onTweak(look.copy(strength = 0)) }, onDone: () -> Unit) {
     var group by remember { mutableStateOf(catalog[look.filter].family) }
     LaunchedEffect(look.filter) { if (group != FAVOURITES && catalog[look.filter].family != group) group = catalog[look.filter].family }
     val list = if (group == FAVOURITES) catalog.all.filter { it.id in favourites } else catalog.all.filter { it.family == group }
     LaunchedEffect(list) { live(list.map { it.id }) }
     DisposableEffect(Unit) { onDispose { live(emptyList()) } }
     PanelHead("Filters", action, onDone)
+    val none = look.natural
+    Row(Modifier.fillMaxWidth().height(50.dp).pressable("Natural, no filter", Cue.SWITCH, if (none) "Selected" else null) { onNatural() }, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(22.dp).border(2.dp, if (none) Amber else Quiet, CircleShape).padding(5.dp).background(if (none) Amber else Color.Transparent, CircleShape))
+        Label("Natural", Modifier.padding(start = 12.dp), 16.sp, if (none) Amber else Ink, true); Label("No filter", Modifier.padding(start = 8.dp), 15.sp, Quiet)
+    }
+    Spacer(Modifier.height(6.dp))
     val tabs = rememberLazyListState((catalog.families.indexOf(group)).coerceAtLeast(0)); val row = rememberLazyListState((list.indexOfFirst { it.id == look.filter } - 1).coerceAtLeast(0))
     LaunchedEffect(group) { tabs.animateScrollToItem(catalog.families.indexOf(group).coerceAtLeast(0)) }      // one tab before it stays visible
     LaunchedEffect(group, look.filter) { val i = list.indexOfFirst { it.id == look.filter }; if (row.layoutInfo.visibleItemsInfo.none { it.index == i && it.offset >= 0 && it.offset + it.size <= row.layoutInfo.viewportEndOffset }) row.animateScrollToItem((i - 1).coerceAtLeast(0)) }
@@ -312,7 +319,7 @@ fun ColumnScope.FilterPanel(catalog: FilterCatalog, look: Look, favourites: Set<
     if (list.isEmpty()) Box(Modifier.height(142.dp).fillMaxWidth(), Alignment.Center) { Label("Tap the star on a filter to keep it here.", color = Soft) }
     else LazyRow(Modifier.height(142.dp), row, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         items(list, { it.id }) { f ->
-            val on = f.id == look.filter
+            val on = f.id == look.filter && !none
             Column(Modifier.width(96.dp).pressable(f.name, state = if (on) "Selected" else null) { onSelect(f.id) }) {
                 Box(Modifier.size(96.dp, 116.dp).clipRound(11.dp).background(Color(0xFF111213)).then(if (on) Modifier.border(2.5.dp, Amber, RoundedCornerShape(11.dp)) else Modifier)) {
                     thumbs[f.id]?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
@@ -329,9 +336,9 @@ fun ColumnScope.FilterPanel(catalog: FilterCatalog, look: Look, favourites: Set<
         Label(name, Modifier.width(74.dp), 15.sp); SlotSlider(v / 100f, name, Modifier.weight(1f).height(44.dp), state = "$v") { if (enabled) set((it * 100).roundToInt()) }; Label("$v", Modifier.width(34.dp), 15.sp, Soft, align = TextAlign.End)
     }
     Line("Strength", look.strength, true) { onTweak(look.copy(strength = it)) }
-    Line("Grain", look.grain, e.grain > 0) { onTweak(look.copy(grain = it)) }
-    Line("Glow", look.glow, e.halation + e.bloom + e.diffusion > 0) { onTweak(look.copy(glow = it)) }
-    Line("Blur", look.blur, e.blur > 0) { onTweak(look.copy(blur = it)) }
+    Line("Grain", look.grain, e.grain > 0 && !none) { onTweak(look.copy(grain = it)) }
+    Line("Glow", look.glow, e.halation + e.bloom + e.diffusion > 0 && !none) { onTweak(look.copy(glow = it)) }
+    Line("Blur", look.blur, e.blur > 0 && !none) { onTweak(look.copy(blur = it)) }
 }
 const val FAVOURITES = "Favourites"
 
@@ -352,16 +359,31 @@ private fun ColumnScope.SettingsPanel(shell: Shell, cam: CameraState) {
             Row(Modifier.pit(RoundedCornerShape(12.dp)).padding(3.dp)) { for (p in listOf(true, false)) Box(Modifier.size(62.dp, 42.dp).clipRound(10.dp).background(if (s.png == p) Amber else Color.Transparent).pressable(if (p) "PNG" else "JPEG 100", Cue.SWITCH, if (s.png == p) "Selected" else null) { shell.change { it.copy(png = p) } }, Alignment.Center) { Label(if (p) "PNG" else "JPEG", size = 14.sp, bold = true, color = if (s.png == p) Color(0xFF1B1200) else Soft) } }
         }
         Switch("Also save the unfiltered original", "Adds the untouched photo to your gallery. The app always keeps its own copy.", s.exportOriginal) { v -> shell.change { it.copy(exportOriginal = v) } }
-        val full = shell.engine.fullSensor
-        Switch("Full-sensor photos", if (full != null) "%d MP at 1×. Slower: the viewfinder pauses for each photo.".format(full.width.toLong() * full.height / 1_000_000) else "This camera does not offer a full-sensor mode to apps.", s.fullSensor && full != null) { v -> if (full != null) shell.change { it.copy(fullSensor = v) } else shell.feel.play(Cue.REFUSE) }
-        Switch("Detail burst", "Merges up to 10 quick photos into one cleaner photo of the same size.", s.burst) { v -> shell.change { it.copy(burst = v) } }
-        Switch("Add detail from longer lenses", "Detail burst also takes photos through the telephoto and fuses their detail into the middle.", s.lensZoom && s.burst) { v -> shell.change { it.copy(lensZoom = v, burst = it.burst || v) } }
-        Row1("Now taking", listOfNotNull(cam.photoSize?.let { "${it.width} × ${it.height}" }, when (cam.method) { Method.SINGLE -> "single photo"; Method.BURST, Method.JPEG_BURST -> "detail burst"; Method.FULL_SENSOR -> "full sensor" }).joinToString(", ")) {}
+        val full = shell.engine.fullSensor; val now = if (s.capture == Capture.FULL && full == null) Capture.PHONE else s.capture
+        Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+            Label("Photo quality", size = 16.sp)
+            Row(Modifier.padding(vertical = 9.dp).fillMaxWidth().pit(RoundedCornerShape(12.dp)).padding(3.dp)) {
+                for ((c, n) in listOfNotNull(Capture.PHONE to "Best", Capture.BURST to "Burst", if (full != null) Capture.FULL to "Full sensor" else null)) Box(Modifier.weight(1f).height(44.dp).clipRound(10.dp).background(if (now == c) Amber else Color.Transparent).pressable("Photo quality $n", Cue.SWITCH, if (now == c) "Selected" else null) { shell.change { it.copy(capture = c) } }, Alignment.Center) { Label(n, size = 15.sp, bold = true, color = if (now == c) Color(0xFF1B1200) else Soft) }
+            }
+            Label(when (now) {
+                Capture.PHONE -> "Your phone's own photo processing. Best for almost everything."
+                Capture.BURST -> "Merges up to 10 plain photos. Low noise, but without the phone's HDR."
+                Capture.FULL -> "%d MP at 1×. For bright, still scenes; more noise and a slower shutter button.".format(full!!.width.toLong() * full.height / 1_000_000)
+            }, size = 14.sp, color = Quiet)
+        }
+        if (now == Capture.BURST) Switch("Add detail from longer lenses", "Also takes photos through the telephoto and fuses their detail into the middle.", s.lensZoom) { v -> shell.change { it.copy(lensZoom = v) } }
+        if (now == Capture.PHONE && cam.hasNight) Switch("Night mode", "Your phone's own night mode. Hold still for a few seconds.", s.night) { v -> shell.change { it.copy(night = v) } }
+        if (cam.hasRaw) Switch("Also keep a RAW file", "For editing on a computer. Your phone may process the photo less.", s.raw) { v -> shell.change { it.copy(raw = v) } }
+        Row1("Now taking", listOfNotNull(cam.photoSize?.let { "${it.width} × ${it.height}" }, when (cam.method) { Method.SINGLE -> cam.maker?.let { "phone's $it mode" } ?: "phone's standard processing"; Method.BURST, Method.JPEG_BURST -> "burst"; Method.FULL_SENSOR -> "full sensor" }).joinToString(", ")) {}
         Row1("Manual ISO, shutter and white balance", null) { Pill("Open", Modifier.size(84.dp, 44.dp)) { shell.sheet = Sheet.MANUAL } }
         Switch("Level", null, s.level) { v -> shell.change { it.copy(level = v) } }
         Switch("Volume keys take photos", null, s.volumeShutter) { v -> shell.change { it.copy(volumeShutter = v) } }
         Switch("Haptics", null, s.haptics) { v -> shell.change { it.copy(haptics = v) } }
-        Switch("Mechanical sounds", null, s.sounds) { v -> shell.change { it.copy(sounds = v) } }
+        Switch("Camera sounds", if (!s.sounds) null else if (shell.feel.muted) "Your phone is on silent, so they are off right now." else if (shell.feel.volumeOff) "Your media volume is at zero." else "They follow your media volume.", s.sounds) { v -> shell.change { it.copy(sounds = v) } }
+        if (s.sounds) {
+            Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) { Label("Loudness", Modifier.width(88.dp), 16.sp); SlotSlider(s.loudness / 100f, "Loudness", Modifier.weight(1f).height(44.dp), 10, "${s.loudness}") { v -> shell.change { it.copy(loudness = (v * 100).roundToInt()) } } }
+            Switch("Sounds when the phone is silent", null, s.soundsWhenSilent) { v -> shell.change { it.copy(soundsWhenSilent = v) } }
+        }
     }
 }
 

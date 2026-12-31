@@ -5,8 +5,9 @@ An Android camera for film-look photos, built with Kotlin, Jetpack Compose, Came
 - 60 original filters in six families: Mono Scan, Flash Dream, Motion Film, Meadow, Honey Rose, Golden Hour. See the [contact sheet](docs/contact_sheet.jpg).
 - One shader pipeline for the viewfinder, thumbnails, editor and saved photo.
 - Photos are saved at the camera's full size as 16-bit lossless PNG, or JPEG 100. The untouched original is always kept.
-- Detail burst merges up to 10 frames, and fuses detail from the phone's longer lenses into the middle of the picture.
-- Full-sensor photos on phones that open that mode to apps.
+- Photos use the phone's own still processing by default, and the maker's HDR, Auto or Night mode where Android 13+ phones open it to apps. "Natural" adds no filter.
+- Burst (optional) merges up to 10 frames, and fuses detail from the phone's longer lenses into the middle of the picture.
+- Full-sensor photos (optional) on phones that open that mode to apps.
 
 ## Build and install
 
@@ -55,7 +56,7 @@ python3 tools/contact_sheet.py --photos a.jpg b.jpg --out sheet.jpg
 2. A background job merges a burst (if any), crops to 3:4 or 1:1, renders every pixel in overlapping tiles at half-float precision, and writes the file.
 3. The job reads the saved file's size back and fails if it differs from the crop.
 
-Nothing is ever scaled down. A single photo starts from the phone's own full-size JPEG at quality 100, the least compressed picture Android gives apps after the phone's own processing; the RAW (DNG) is kept beside it where supported. A burst starts from uncompressed frames.
+Nothing is ever scaled down. A single photo starts from the phone's own full-size JPEG at quality 100, the least compressed picture Android gives apps after the phone's own processing; a RAW (DNG) can be kept beside it where supported. A burst starts from uncompressed frames.
 
 ## Libraries
 

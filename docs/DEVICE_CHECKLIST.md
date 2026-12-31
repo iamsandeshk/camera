@@ -13,10 +13,11 @@ Run this on your phone after installing the APK. Items marked ★ cannot be prov
 - [ ] ★ Switch between front and back camera several times. It should take about a second and never show "isn't responding". (On the slow emulator it did.)
 
 **Taking photos**
-- [ ] ★ Settings → "Now taking" shows the size you expect. With full-sensor mode it is the largest your phone opens to apps.
-- [ ] ★ Photograph something with fine detail with Detail burst on, then off. Compare at full size.
-- [ ] ★ With "Add detail from longer lenses" on, open the photo: the note says which lens added detail.
-- [ ] ★ Photograph a moving person with Detail burst on. Nobody should appear twice.
+- [ ] ★ Photo quality "Best", filter "Natural": photograph the same scene with Kesar and with the phone's own camera, by day, against the light and in a dim room. Compare at full size.
+- [ ] ★ Settings → "Now taking" names the phone's HDR, Auto or Night mode if your phone opens one to apps (Android 13 or newer), otherwise "standard processing".
+- [ ] ★ Photo quality "Burst" and, if offered, "Full sensor": compare with "Best".
+- [ ] ★ With Burst and "Add detail from longer lenses" on, open the photo: the note says which lens added detail.
+- [ ] ★ Photograph a moving person with Burst on. Nobody should appear twice.
 - [ ] Take ten photos quickly. All ten finish in the gallery, also if you close the app.
 - [ ] ★ Flash off, auto and on. On the front camera the screen lights up.
 - [ ] Timer 3 s and 10 s; pressing the shutter again cancels it.
@@ -35,6 +36,7 @@ Run this on your phone after installing the APK. Items marked ★ cannot be prov
 
 **Gallery**
 - [ ] The size, format and file size are shown, and agree with your phone's file manager.
+- [ ] Zoom into a photo: after a moment it turns fully sharp.
 - [ ] Re-edit, change the filter, save: a new file appears and the first one is untouched.
 - [ ] Share to another app. Some apps cannot open 16-bit PNG; switch to JPEG if you share a lot.
 - [ ] Delete asks first.
@@ -45,6 +47,8 @@ Run this on your phone after installing the APK. Items marked ★ cannot be prov
 - [ ] ★ Spin the filter wheel fast: it stays smooth and the filter names slide past.
 - [ ] Tap the left or right end of the wheel: it moves one filter.
 - [ ] Take a photo: the film frame winds on.
+- [ ] ★ Sounds are heard with the media volume up, stay quiet when the phone is on silent, and follow the Loudness slider.
+- [ ] Tap the middle of the wheel: the filter goes off (Natural) and on again.
 - [ ] Haptics and sounds can each be turned off.
 
 If something fails: `adb logcat -s Kesar`, and send me the lines with the phone's model.

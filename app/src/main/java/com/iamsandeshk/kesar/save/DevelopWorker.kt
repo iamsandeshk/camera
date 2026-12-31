@@ -54,7 +54,7 @@ class DevelopWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                 if (WorkManager.getInstance(context).getWorkInfosByTag(p.id).get().all { it.state.isFinished }) enqueue(context, p.id, s)
         }
 
-        private val thread = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+        private val thread = Executors.newSingleThreadExecutor { r -> Thread({ android.os.Process.setThreadPriority(6); r.run() }, "darkroom") }.asCoroutineDispatcher()
 
         fun enqueue(context: Context, id: String, s: Settings) {
             val r = OneTimeWorkRequestBuilder<DevelopWorker>().setInputData(workDataOf("id" to id, "png" to s.png, "original" to s.exportOriginal)).addTag(id).build()
@@ -147,7 +147,10 @@ class Darkroom(private val context: Context, private val catalog: FilterCatalog,
                 check(b.outWidth == c.w && b.outHeight == c.h) { "saved size ${b.outWidth}x${b.outHeight} differs from ${c.w}x${c.h}" }
                 Log.i("Kesar", "saved ${p.id} ${c.w}x${c.h} from ${src.width}x${src.height}, $bytes bytes, %.1f s".format(Locale.US, (System.nanoTime() - t0) / 1e9))
                 val look = p.look; val ratio = p.ratio
-                store(dev.preview(src, c, look, 1440), lib.view(p.id), 95); store(dev.preview(src, c, look, 360), lib.thumb(p.id), 90)
+                // Many phones store photos in a wider colour space than sRGB; the previews must say so or they look dull.
+                val space = if (p.kind == Kind.BURST) null else BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { BitmapFactory.decodeFile(lib.original(p.id).path, it) }.outColorSpace
+                fun Bitmap.tagged() = apply { if (Build.VERSION.SDK_INT >= 29 && space != null && !space.isSrgb && space.model == android.graphics.ColorSpace.Model.RGB) runCatching { setColorSpace(space) } }
+                store(dev.preview(src, c, look, 1440).tagged(), lib.view(p.id), 95); store(dev.preview(src, c, look, 360).tagged(), lib.thumb(p.id), 90)
                 p = lib.update(p.id) { it.copy(stage = Stage.READY, sourceW = src.width, sourceH = src.height, exports = it.exports + Export(uri.toString(), name, mime, c.w, c.h, if (png) 16 else 8, bytes, look, ratio)) }!!
             }
         }

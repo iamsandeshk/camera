@@ -69,7 +69,7 @@ fun GalleryScreen(shell: Shell) {
         else LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.fillMaxSize().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
             items(photos, { it.id }) { p ->
                 val img = rememberImage(shell.library.thumb(p.id), p.exports.size)
-                Box(Modifier.fillMaxWidth().aspectRatio(.75f).clipRound(6.dp).background(Color(0xFF101112)).pressable("Photo, ${shell.catalog[p.look.filter].name}") { shell.screen = Screen.Photo(p.id) }, Alignment.Center) {
+                Box(Modifier.fillMaxWidth().aspectRatio(.75f).clipRound(6.dp).background(Color(0xFF101112)).pressable("Photo, ${shell.catalog.name(p.look)}") { shell.screen = Screen.Photo(p.id) }, Alignment.Center) {
                     if (img != null) Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                     if (p.stage != Stage.READY) Label(if (p.stage == Stage.FAILED) "Not saved" else "Developing…", Modifier.background(Color(0xB0000000), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 3.dp), 14.sp, if (p.stage == Stage.FAILED) Coral else Lcd)
                 }
@@ -91,12 +91,12 @@ fun PhotoScreen(shell: Shell, id: String) {
     val p = photos[pager.currentPage.coerceIn(photos.indices)]
     Box(Modifier.fillMaxSize().body()) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            Bar(shell.catalog[p.look.filter].name, { shell.screen = Screen.Gallery })
+            Bar(shell.catalog.name(p.look), { shell.screen = Screen.Gallery })
             HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = !zoomed, key = { photos.getOrNull(it)?.id ?: it }) { i ->
                 val q = photos.getOrNull(i) ?: return@HorizontalPager
                 val img = rememberImage(shell.library.view(q.id), q.exports.size) ?: rememberImage(shell.library.thumb(q.id), q.exports.size)
                 Box(Modifier.fillMaxSize().padding(horizontal = 12.dp), Alignment.Center) {
-                    if (img != null) ZoomImage(img, shell.catalog[q.look.filter].name, i == pager.currentPage) { zoomed = it }
+                    if (img != null) ZoomImage(img, q.latest, shell.catalog.name(q.look), i == pager.currentPage) { zoomed = it }
                     else Label(if (q.stage == Stage.FAILED) "" else "Developing…", size = 17.sp, color = Lcd)
                 }
             }
@@ -124,7 +124,7 @@ fun PhotoScreen(shell: Shell, id: String) {
             }
         }
         if (asking) Ask("Delete this photo?", "The ${if (p.exports.size > 1) "${p.exports.size} saved files" else "saved file"} and the untouched original will be removed. This cannot be undone.", { asking = false }) {
-            asking = false; val n = photos.size; scope.launch(Dispatchers.IO) { shell.library.delete(p.id) }; if (n == 1) shell.screen = Screen.Gallery
+            asking = false; val n = photos.size; scope.launch(Dispatchers.IO) { shell.library.delete(p.id) }; shell.feel.play(Cue.TRASH); if (n == 1) shell.screen = Screen.Gallery
         }
     }
 }
@@ -137,11 +137,20 @@ private fun Ask(title: String, text: String, onNo: () -> Unit, onYes: () -> Unit
     }
 }
 
+/** The saved file itself, for looking closely. Only pictures over 4096 pixels are reduced, because no screen texture holds more. */
+internal fun closeUp(c: Context, e: Export): ImageBitmap? = runCatching {
+    var s = 1; while (maxOf(e.w, e.h) / s > 4096) s *= 2
+    c.contentResolver.openInputStream(Uri.parse(e.uri)).use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = s; inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888 }) }?.asImageBitmap()
+}.onFailure { if (it is OutOfMemoryError) android.util.Log.w("Kesar", "close view needs too much memory") }.getOrNull()
+
 @Composable
-private fun ZoomImage(img: ImageBitmap, name: String, current: Boolean, onZoomed: (Boolean) -> Unit) {
+private fun ZoomImage(small: ImageBitmap, file: Export?, name: String, current: Boolean, onZoomed: (Boolean) -> Unit) {
     var z by remember { mutableFloatStateOf(1f) }; var o by remember { mutableStateOf(Offset.Zero) }
     LaunchedEffect(current) { if (!current) { z = 1f; o = Offset.Zero } }
-    fun set(nz: Float, no: Offset, w: Int, h: Int) { z = nz.coerceIn(1f, 6f); val mx = w * (z - 1) / 2; val my = h * (z - 1) / 2; o = Offset(no.x.coerceIn(-mx, mx), no.y.coerceIn(-my, my)); onZoomed(z > 1.01f) }
+    val context = LocalContext.current; var sharp by remember(file) { mutableStateOf<ImageBitmap?>(null) }; val near by remember { derivedStateOf { z > 1.2f } }
+    LaunchedEffect(near, current, file) { if (!current) sharp = null else if (near && sharp == null && file != null) sharp = withContext(Dispatchers.IO) { closeUp(context, file) } }
+    val img = sharp ?: small
+    fun set(nz: Float, no: Offset, w: Int, h: Int) { z = nz.coerceIn(1f, 8f); val mx = w * (z - 1) / 2; val my = h * (z - 1) / 2; o = Offset(no.x.coerceIn(-mx, mx), no.y.coerceIn(-my, my)); onZoomed(z > 1.01f) }
     Box(Modifier.fillMaxSize().clipToBounds().semantics { contentDescription = "Photo, $name" }
         .pointerInput(Unit) { detectTapGestures(onDoubleTap = { t -> val c = Offset(size.width / 2f, size.height / 2f); if (z > 1f) set(1f, Offset.Zero, size.width, size.height) else set(3f, (c - t) * 2f, size.width, size.height) }) }
         .pointerInput(Unit) {
@@ -150,7 +159,7 @@ private fun ZoomImage(img: ImageBitmap, name: String, current: Boolean, onZoomed
                 while (true) {
                     val e = awaitPointerEvent(); if (e.changes.none { it.pressed }) break
                     if (e.changes.count { it.pressed } > 1 || z > 1.01f) {
-                        val k = e.calculateZoom(); val c = e.calculateCentroid(false).let { if (it == Offset.Unspecified) Offset.Zero else it - Offset(size.width / 2f, size.height / 2f) }; val nz = (z * k).coerceIn(1f, 6f)
+                        val k = e.calculateZoom(); val c = e.calculateCentroid(false).let { if (it == Offset.Unspecified) Offset.Zero else it - Offset(size.width / 2f, size.height / 2f) }; val nz = (z * k).coerceIn(1f, 8f)
                         set(nz, (o - c) * (nz / z) + c + e.calculatePan(), size.width, size.height); e.changes.forEach { it.consume() }
                     }
                 }

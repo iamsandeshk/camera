@@ -7,6 +7,7 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.test.platform.app.InstrumentationRegistry
 import com.iamsandeshk.kesar.camera.*
 import com.iamsandeshk.kesar.data.*
+import com.iamsandeshk.kesar.gl.JpegSource
 import com.iamsandeshk.kesar.gl.Viewfinder
 import com.iamsandeshk.kesar.imaging.*
 import com.iamsandeshk.kesar.save.Darkroom
@@ -60,7 +61,7 @@ class CameraPathsTest : LifecycleOwner {
     private fun rest(p: Photo): Photo { runBlocking(Dispatchers.Main) { lifecycle.currentState = Lifecycle.State.CREATED }; return app.library.put(p.copy(frames = p.frames.filter { it.zoom == 1f }.take(3) + p.frames.filter { it.zoom != 1f })) }
 
     private fun jpegSize(id: String) = android.graphics.BitmapFactory.Options().also { it.inJustDecodeBounds = true; android.graphics.BitmapFactory.decodeFile(app.library.original(id).path, it) }.let { it.outWidth to it.outHeight }
-    private val plain = Settings(fullSensor = false, burst = false)
+    private val plain = Settings(raw = true)
 
     @Test fun _lensList() {
         val m = ctx.getSystemService(android.hardware.camera2.CameraManager::class.java)
@@ -81,7 +82,7 @@ class CameraPathsTest : LifecycleOwner {
     @Test fun b_burstWithLensZoom() {
         val multi = CameraUnit.find(ctx.getSystemService(android.hardware.camera2.CameraManager::class.java), listOf("0", "1"), false).firstOrNull()?.lenses.orEmpty().size < 2
         cam.trustZoom = true
-        val p = shoot(plain.copy(burst = true), front = multi, want = Kind.BURST) { cam.manual(Manual(200, 120_000_000L)); delay(12_000) }; val z = cam.state.value.photoSize!!
+        val p = shoot(plain.copy(capture = Capture.BURST), front = multi, want = Kind.BURST) { cam.manual(Manual(200, 120_000_000L)); delay(12_000) }; val z = cam.state.value.photoSize!!
         val near = p.frames.filter { it.zoom == 1f }; assertTrue(near.size >= 3); if (near[0].w > 0) near.forEach { assertEquals(z.height, it.w); assertEquals(z.width, it.h) }
         val d = Darkroom(ctx, app.catalog, app.library).develop(rest(p), true, false)
         say("merged: ${d.note}; saved ${d.latest!!.w}x${d.latest!!.h}, source ${d.sourceW}x${d.sourceH}")
@@ -90,9 +91,9 @@ class CameraPathsTest : LifecycleOwner {
     }
 
     @Test fun c_fullSensor() {
-        runBlocking(Dispatchers.Main) { ready(plain.copy(fullSensor = true), true) }
+        runBlocking(Dispatchers.Main) { ready(Settings(capture = Capture.FULL), true) }
         if (cam.state.value.method != Method.FULL_SENSOR) { say("this device has no full-sensor mode"); return }
-        val p = shoot(plain.copy(fullSensor = true), front = true, want = Kind.FULL_SENSOR); val z = cam.state.value.photoSize!!
+        val p = shoot(Settings(capture = Capture.FULL), front = true, want = Kind.FULL_SENSOR); val z = cam.state.value.photoSize!!
         assertEquals(z.height to z.width, jpegSize(p.id)); say("full sensor ${jpegSize(p.id)}")
         app.library.delete(p.id)
     }
@@ -110,9 +111,27 @@ class CameraPathsTest : LifecycleOwner {
     private fun assertEquals(a: Int, b: Int, tol: Int) = assertTrue("$a vs $b", kotlin.math.abs(a - b) <= tol)
 
     @Test fun f_jpegBurst() {
-        val p = runBlocking(Dispatchers.Main) { cam.streams = false; cam.exposeNs = 1_000_000_000L; ready(plain.copy(burst = true)); assertEquals(Method.JPEG_BURST, cam.state.value.method); cam.manual(Manual(200, 100_000_000L)); delay(60_000); withTimeout(1_200_000) { cam.shoot(Look("honey_rose_tea_rose"), Ratio.SQUARE) {} } }
+        val p = runBlocking(Dispatchers.Main) { cam.streams = false; cam.exposeNs = 1_000_000_000L; ready(plain.copy(capture = Capture.BURST)); assertEquals(Method.JPEG_BURST, cam.state.value.method); cam.manual(Manual(200, 100_000_000L)); delay(60_000); withTimeout(1_200_000) { cam.shoot(Look("honey_rose_tea_rose"), Ratio.SQUARE) {} } }
         say("jpeg burst ${p.frames}"); assertTrue(p.frames.size >= 5)
         val d = Darkroom(ctx, app.catalog, app.library).develop(rest(p), false, false); say("merged: ${d.note}; ${d.latest}"); assertEquals(d.latest!!.w, d.latest!!.h); assertEquals(minOf(d.sourceW, d.sourceH), d.latest!!.w)
         app.library.delete(p.id)
+    }
+
+    /** What a person gets without touching any setting. */
+    @Test fun g_defaultPhotoIsThePhonesOwn() {
+        val p = runBlocking(Dispatchers.Main) {
+            cam.start(Settings()); withTimeout(120_000) { cam.state.first { it.ready && it.error == null } }; delay(4000)
+            val c = cam.state.value; say("default: method ${c.method}, maker ${c.maker}, night ${c.hasNight}, raw ${c.hasRaw}, size ${c.photoSize}"); assertEquals(Method.SINGLE, c.method)
+            // Software-emulated cameras drown in messages at full speed; long exposures give them time. Phones do not need this.
+            if (android.os.Build.HARDWARE == "ranchu") { cam.exposeNs = 1_000_000_000L; cam.manual(Manual(200, 100_000_000L)); view.state = view.state.copy(frozen = true); delay(60_000); assertEquals(Method.SINGLE, cam.state.value.method) }
+            withTimeout(400_000) { cam.shoot(Settings().shown, Ratio.FOUR_THREE) {} }
+        }
+        val z = cam.state.value.photoSize!!; assertEquals(z.height to z.width, jpegSize(p.id)); assertFalse(p.dng); assertTrue(p.look.natural)
+        val d = Darkroom(ctx, app.catalog, app.library).develop(p, true, false).latest!!; say("saved $d")
+        // Natural means untouched: every saved pixel equals the camera's.
+        val turn = JpegOrientation.read(app.library.original(p.id)); val a = JpegSource(app.library.original(p.id), turn).use { s -> s.bitmap(com.iamsandeshk.kesar.imaging.Box(200, 300, 256, 256)) }
+        val b = ctx.contentResolver.openInputStream(android.net.Uri.parse(d.uri)).use { android.graphics.BitmapFactory.decodeStream(it) }!!
+        var worst = 0; for (y in 0 until 256) for (x in 0 until 256) { val q = a.getPixel(x, y); val r = b.getPixel(200 + x, 300 + y); for (s in listOf(0, 8, 16)) worst = maxOf(worst, kotlin.math.abs((q shr s and 255) - (r shr s and 255))) }
+        say("largest difference to the camera's own photo: $worst of 255"); assertTrue(worst <= 1); app.library.delete(p.id)
     }
 }

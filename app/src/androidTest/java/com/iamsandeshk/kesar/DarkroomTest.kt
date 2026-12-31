@@ -83,6 +83,7 @@ class DarkroomTest {
             if (png) PngReader(real.inputStream()).use { r -> assertEquals(want.w, r.width); val row = ShortArray(want.w * 3); val seen = HashSet<Short>(); repeat(want.h) { r.readRow(row); for (k in row.indices step 3) seen += row[k] }; say("16-bit PNG: ${seen.size} different red levels"); assertTrue(seen.size > 1000) }
             val x = ExifInterface(real.inputStream()); assertEquals(1, x.getAttributeInt(ExifInterface.TAG_ORIENTATION, -1)); assertEquals("Test phone", x.getAttribute(ExifInterface.TAG_MODEL)); assertEquals("320", x.getAttribute(ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY))
             say("$ratio png=$png exif=$o: ${up.first}x${up.second} -> saved ${e.w}x${e.h}, ${e.bytes} bytes, ${e.mime}")
+            val close = com.iamsandeshk.kesar.ui.closeUp(ctx, e)!!; assertEquals("the gallery must zoom into the full-size file", want.w to want.h, close.width to close.height)
             // Editing again starts from the same untouched original.
             val again = dark.develop(lib.update(id) { it.copy(look = Look("mono_scan_raster", 80)) }!!, png, false); assertEquals(2, again.exports.size); assertEquals(e.w, again.latest!!.w)
             lib.delete(id); assertNull(lib[id]); assertFalse(File(ctx.filesDir, "originals/$id").exists())
