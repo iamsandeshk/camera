@@ -58,4 +58,5 @@ class FilterCatalog(private val assets: AssetManager) {
 }
 
 /** 16-bit fraction -> half float bits. */
+@android.annotation.SuppressLint("HalfFloat")      // raw bits, passed straight to the GPU
 object HalfTable { val of = ShortArray(65536) { android.util.Half.toHalf(it / 65535f) } }

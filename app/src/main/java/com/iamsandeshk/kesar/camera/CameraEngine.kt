@@ -30,6 +30,7 @@ import com.iamsandeshk.kesar.data.*
 import com.iamsandeshk.kesar.gl.Viewfinder
 import com.iamsandeshk.kesar.imaging.Orientation
 import com.iamsandeshk.kesar.imaging.Ratio
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -68,6 +69,7 @@ data class CameraState(
 
 enum class Method { SINGLE, BURST, JPEG_BURST, FULL_SENSOR }
 
+@androidx.annotation.OptIn(androidx.camera.camera2.interop.ExperimentalCamera2Interop::class)
 class CameraEngine(private val context: Context, private val owner: LifecycleOwner, private val view: Viewfinder, private val library: Library, private val scope: CoroutineScope) {
     private val main = ContextCompat.getMainExecutor(context)
     private val frames = Executors.newSingleThreadExecutor()
@@ -97,7 +99,13 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
     @androidx.annotation.VisibleForTesting var trustZoom = false
 
     // ---------------------------------------------------------------- set-up
-    suspend fun start(s: Settings, front: Boolean = false) {
+    private val changing = kotlinx.coroutines.sync.Mutex()
+    /** Lenses do not change while the app runs, so each side is examined once. */
+    private val known = java.util.concurrent.ConcurrentHashMap<Boolean, List<CameraUnit>>()
+    /** The first stream set each camera accepted; the refused ones before it are not tried again. */
+    private val accepted = HashMap<List<Any?>, Int>()
+
+    suspend fun start(s: Settings, front: Boolean = false) = changing.withLock {
         settings = s
         try {
             val p = provider ?: ProcessCameraProvider.awaitInstance(context).also { provider = it }
@@ -110,13 +118,16 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
 
     private fun fail(text: String, e: Throwable? = null) { android.util.Log.e("Kesar", text, e); _state.update { it.copy(error = text, busy = false) } }
 
-    private fun pick(p: ProcessCameraProvider, front: Boolean) {
+    private suspend fun side(p: ProcessCameraProvider, front: Boolean): List<CameraUnit> = known[front] ?: run {
         val m = context.getSystemService(CameraManager::class.java)
         val ids = p.availableCameraInfos.map { Camera2CameraInfo.from(it).cameraId }
-        val all = CameraUnit.find(m, ids, front)
+        withContext(Dispatchers.Default) { CameraUnit.find(m, ids, front) }.also { if (it.isNotEmpty()) known[front] = it }
+    }
+
+    private suspend fun pick(p: ProcessCameraProvider, front: Boolean) {
+        val all = side(p, front); val other = side(p, !front).isNotEmpty()
         check(all.isNotEmpty()) { "no camera" }
         units = all; unit = all[0]
-        val other = CameraUnit.find(m, ids, !front).isNotEmpty()
         val lenses = all.flatMap { it.lenses }.sortedBy { it.zoom }
         _state.update {
             it.copy(front = front, hasFront = other, lenses = lenses, zoom = 1f, zoomRange = Range(all.minOf { u -> u.base * u.zoom.lower }, minOf(maxOf(10f, lenses.last().zoom * 3), all.maxOf { u -> u.base * u.zoom.upper })),
@@ -124,7 +135,11 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
         }
     }
 
-    suspend fun flip() { if (!state.value.busy && provider != null) { pick(provider!!, !state.value.front); bind() } }
+    suspend fun flip() { if (!changing.isLocked) changing.withLock {
+        val p = provider ?: return@withLock
+        side(p, true); side(p, false)      // looked up first, so that nothing below waits and lets a shutter press in between
+        if (!state.value.busy) { pick(p, !state.value.front); bind() }
+    } }
 
     /** Reacts to settings; the camera is only reconfigured when a setting really needs it. */
     fun apply(s: Settings) {
@@ -189,14 +204,17 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
             CameraUnit.biggest(j.filter { abs(it.width * 3 - it.height * 4) < it.height / 10 })
         }
         camera = null; trouble?.cancel()
-        for ((c, a, r) in tries) {
+        val sort = plan() + streams; val skip = accepted[sort] ?: 0
+        for ((i, t) in tries.withIndex()) {
+            if (i < skip) continue
+            val (c, a, r) = t
             p.unbindAll()
             val cam = try { p.bindToLifecycle(owner, pick, *listOfNotNull(preview(), c, a).toTypedArray()) } catch (e: IllegalArgumentException) { continue }
             val full = c?.resolutionInfo?.resolution ?: best
             val got = a?.resolutionInfo?.resolution
             val fits = Runtime.getRuntime().maxMemory() * 0.7 > (got?.let { CameraUnit.area(it) } ?: 0) * 6.5
             if (a != null && (got == null || full != null && CameraUnit.area(got) < CameraUnit.area(full) * 0.98 || !fits)) continue
-            camera = cam; capture = c; analysis = a; rawToo = r
+            camera = cam; capture = c; analysis = a; rawToo = r; accepted[sort] = i
             break
         }
         val cam = camera ?: return fail("This camera refused every photo mode.")
@@ -315,7 +333,7 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
             val base = Photo(id, now, Kind.SINGLE, ratio, look, zoom = state.value.zoom)
             var m = method()
             var shot: Photo? = null
-            if (m == Method.FULL_SENSOR) {
+            if (m == Method.FULL_SENSOR && Build.VERSION.SDK_INT >= 31) {
                 shot = try { full(base, exposed) } catch (e: Exception) {
                     if (e is CancellationException) throw e
                     android.util.Log.w("Kesar", "full-sensor photo failed, using the normal mode", e); null
