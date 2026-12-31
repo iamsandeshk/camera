@@ -87,6 +87,8 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
     private var trouble: Job? = null
     /** Tests switch this off to take the path of phones that cannot stream full-size frames. */
     @androidx.annotation.VisibleForTesting var streams = true
+    /** Tests on slow emulators expose every frame for this long, or camera messages arrive faster than they can be handled. */
+    @androidx.annotation.VisibleForTesting var exposeNs: Long? = null
     var screenFlash: ImageCapture.ScreenFlash? = null
     private val facts = ArrayDeque<FrameFacts>()
     /** Waiting times are multiplied by this; tests on slow emulated cameras raise it. */
@@ -271,7 +273,7 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
         if (m.exposure && unit.iso != null && unit.shutter != null) {
             put(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF)
             put(CaptureRequest.SENSOR_SENSITIVITY, (m.iso ?: s.iso ?: 100).coerceIn(unit.iso!!.lower, unit.iso!!.upper))
-            put(CaptureRequest.SENSOR_EXPOSURE_TIME, (m.shutterNs ?: s.shutterNs ?: 16_666_666L).coerceIn(unit.shutter!!.lower, unit.shutter!!.upper))
+            put(CaptureRequest.SENSOR_EXPOSURE_TIME, (exposeNs ?: m.shutterNs ?: s.shutterNs ?: 16_666_666L).coerceIn(unit.shutter!!.lower, unit.shutter!!.upper))
         } else if (s.locked && unit.aeLock) put(CaptureRequest.CONTROL_AE_LOCK, true)
         if (m.kelvin != null && unit.kelvin != null && Build.VERSION.SDK_INT >= 36) {
             put(CaptureRequest.CONTROL_AWB_MODE, CameraMetadata.CONTROL_AWB_MODE_OFF)

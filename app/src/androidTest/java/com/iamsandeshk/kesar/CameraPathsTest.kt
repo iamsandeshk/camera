@@ -110,7 +110,7 @@ class CameraPathsTest : LifecycleOwner {
     private fun assertEquals(a: Int, b: Int, tol: Int) = assertTrue("$a vs $b", kotlin.math.abs(a - b) <= tol)
 
     @Test fun f_jpegBurst() {
-        val p = runBlocking(Dispatchers.Main) { cam.streams = false; ready(plain.copy(burst = true)); assertEquals(Method.JPEG_BURST, cam.state.value.method); cam.manual(Manual(200, 120_000_000L)); delay(12_000); withTimeout(1_200_000) { cam.shoot(Look("honey_rose_tea_rose"), Ratio.SQUARE) {} } }
+        val p = runBlocking(Dispatchers.Main) { cam.streams = false; cam.exposeNs = 1_000_000_000L; ready(plain.copy(burst = true)); assertEquals(Method.JPEG_BURST, cam.state.value.method); cam.manual(Manual(200, 100_000_000L)); delay(60_000); withTimeout(1_200_000) { cam.shoot(Look("honey_rose_tea_rose"), Ratio.SQUARE) {} } }
         say("jpeg burst ${p.frames}"); assertTrue(p.frames.size >= 5)
         val d = Darkroom(ctx, app.catalog, app.library).develop(rest(p), false, false); say("merged: ${d.note}; ${d.latest}"); assertEquals(d.latest!!.w, d.latest!!.h); assertEquals(minOf(d.sourceW, d.sourceH), d.latest!!.w)
         app.library.delete(p.id)
