@@ -51,11 +51,12 @@ class UiTest {
         runCatching { androidx.work.WorkManager.initialize(app, androidx.work.Configuration.Builder().build()) }
     }
 
+    private val light = mutableStateOf(RestLight)
     private fun begin() {
         rule.setContent {
             val scope = rememberCoroutineScope()
             val s = remember { Shell(rule.activity, rule.activity, scope).also { shell = it } }
-            CompositionLocalProvider(LocalFeel provides s.feel, LocalTurn provides 0f) {
+            CompositionLocalProvider(LocalFeel provides s.feel, LocalTurn provides 0f, LocalLight provides light) {
                 if (s.loaded) when (val v = s.screen) {
                     Screen.Camera -> CameraScreen(s, remember { mutableStateOf<Float?>(3f) })
                     Screen.Gallery -> GalleryScreen(s)
@@ -123,6 +124,32 @@ class UiTest {
         rule.waitForIdle(); val b = shell.catalog.index(shell.settings.look.filter)
         println("    wheel: slow drag moved ${a - from}, fling moved ${b - a}")
         assertTrue("a fling should coast further", Math.floorMod(b - a, 60) in a - from + 1..40)
+    }
+
+    @Test fun tappingTheWheelEndsMovesOneFilter() {
+        begin()
+        fun now() = shell.catalog.index(shell.settings.look.filter)
+        val from = now()
+        node("Filter wheel").performTouchInput { click(Offset(width * .9f, centerY)) }; rule.waitForIdle(); assertEquals(from + 1, now())
+        node("Filter wheel").performTouchInput { click(Offset(width * .1f, centerY)) }; rule.waitForIdle(); assertEquals(from, now())
+        node("Filter wheel").performTouchInput { click(center) }; rule.waitForIdle(); assertEquals(from, now())
+    }
+
+    @Test fun lightStaysAboveTheWorld() {
+        val up = lightFrom(0f, 9.81f); val right = lightFrom(9.81f, 0f); val left = lightFrom(-9.81f, 0f); val flat = lightFrom(0f, 0f)
+        assertTrue("$up", up.y < -.7f && up.x < 0); assertTrue("$right", right.x > .8f); assertTrue("$left", left.x < -.8f); assertEquals(RestLight.x, flat.x, .01f); assertEquals(RestLight.y, flat.y, .01f)
+        for (x in -10..10) for (y in -10..10) assertTrue(lightFrom(x.toFloat(), y.toFloat()).getDistance() <= 1.001f)
+    }
+
+    /** Close views of the metal parts, lit from three sides and in use. */
+    @Test @Config(qualifiers = "w420dp-h920dp-xxhdpi") fun metalUnderMovingLight() {
+        addPhotos(3); begin()
+        shot("metal-rest")
+        light.value = lightFrom(8f, 5f); shot("metal-tilted")
+        light.value = RestLight; camera { it.copy(ev = 4, front = false) }
+        node("Filter wheel").performTouchInput { down(center); repeat(5) { moveBy(Offset(-9.dp.toPx(), 0f), 30) } }
+        shot("metal-turning"); node("Filter wheel").performTouchInput { up() }
+        node("Shutter").performTouchInput { down(center) }; shot("metal-pressed"); node("Shutter").performTouchInput { cancel() }
     }
 
     @Test fun viewfinderSwipeCompareAndRatio() {

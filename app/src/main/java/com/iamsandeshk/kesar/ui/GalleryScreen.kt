@@ -63,7 +63,7 @@ private fun Bar(title: String, onBack: () -> Unit, end: @Composable () -> Unit =
 @Composable
 fun GalleryScreen(shell: Shell) {
     val photos by shell.library.photos.collectAsState(); BackHandler { shell.screen = Screen.Camera }
-    Column(Modifier.fillMaxSize().background(BodyBrush).safeDrawingPadding()) {
+    Column(Modifier.fillMaxSize().body().safeDrawingPadding()) {
         Bar("Gallery", { shell.screen = Screen.Camera })
         if (photos.isEmpty()) Box(Modifier.fillMaxSize().padding(40.dp), Alignment.Center) { Label("Photos you take with Kesar appear here, together with their untouched originals.", size = 16.sp, color = Soft, align = TextAlign.Center) }
         else LazyVerticalGrid(GridCells.Adaptive(112.dp), Modifier.fillMaxSize().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -89,7 +89,7 @@ fun PhotoScreen(shell: Shell, id: String) {
     val pager = rememberPagerState(photos.indexOfFirst { it.id == id }.coerceAtLeast(0)) { photos.size }
     var zoomed by remember { mutableStateOf(false) }
     val p = photos[pager.currentPage.coerceIn(photos.indices)]
-    Box(Modifier.fillMaxSize().background(BodyBrush)) {
+    Box(Modifier.fillMaxSize().body()) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             Bar(shell.catalog[p.look.filter].name, { shell.screen = Screen.Gallery })
             HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = !zoomed, key = { photos.getOrNull(it)?.id ?: it }) { i ->
@@ -172,7 +172,7 @@ fun EditScreen(shell: Shell, id: String) {
     LaunchedEffect(wanted, ratio) { for (f in wanted) lab.thumb(Look(f), ratio)?.let { thumbs[f] = it } }
     fun leave() { shell.screen = Screen.Photo(id) }
     BackHandler { leave() }
-    Column(Modifier.fillMaxSize().background(BodyBrush).safeDrawingPadding()) {
+    Column(Modifier.fillMaxSize().body().safeDrawingPadding()) {
         Bar("Re-edit", { leave() }) { Pill(ratio.label, Modifier.size(62.dp, 44.dp), Amber, "Ratio ${ratio.label}") { ratio = if (ratio == Ratio.SQUARE) Ratio.FOUR_THREE else Ratio.SQUARE } }
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp).semantics { contentDescription = "Photo preview. Hold to see the original." }.pointerInput(Unit) { detectTapGestures(onPress = { val j = withTimeoutOrNull(250) { tryAwaitRelease() }; if (j == null) { raw = true; tryAwaitRelease(); raw = false } }) }, Alignment.Center) {
             shown?.let { Image(it, null, Modifier.fillMaxSize(), filterQuality = FilterQuality.High) } ?: Label(if (failed) "The original could not be opened." else "Opening the original…", color = if (failed) Coral else Lcd)

@@ -9,6 +9,8 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.draw.innerShadow
 import androidx.compose.ui.geometry.Offset
@@ -56,7 +59,6 @@ val LocalTurn = compositionLocalOf { 0f }
 fun Label(text: String, modifier: Modifier = Modifier, size: TextUnit = 15.sp, color: Color = Ink, bold: Boolean = false, family: FontFamily = Barlow, align: TextAlign = TextAlign.Start, lines: Int = Int.MAX_VALUE) =
     BasicText(text, modifier, TextStyle(color = color, fontSize = size, fontFamily = family, fontWeight = if (bold) FontWeight.SemiBold else FontWeight.Medium, textAlign = align), maxLines = lines, overflow = TextOverflow.Ellipsis)
 
-val BodyBrush = Brush.radialGradient(0f to Color(0xFF3F4246), 0.5f to Color(0xFF2A2C2F), 1f to Color(0xFF1C1D1F), center = Offset(300f, 0f), radius = 2400f)
 private val KnobBrush = Brush.linearGradient(0f to Color(0xFF50545A), 0.55f to Color(0xFF2B2D30), 1f to Color(0xFF1E2022))
 
 /** A recess milled into the body. */
@@ -111,8 +113,9 @@ object Icons {
 fun RoundButton(icon: String, name: String, diameter: Dp, modifier: Modifier = Modifier, lit: Boolean = false, state: String? = null, badge: String? = null, cue: Cue = Cue.BUTTON, spin: Float = 0f, enabled: Boolean = true, onClick: () -> Unit) {
     var goal by remember { mutableFloatStateOf(0f) }
     val down by animateFloatAsState(goal, spring(if (goal > 0) Spring.DampingRatioNoBouncy else 0.4f, 900f), label = "press")
-    Box(modifier.size(diameter).graphicsLayer { translationY = down * 2.dp.toPx(); scaleX = 1 - down * .04f; scaleY = scaleX }.knob(CircleShape, down.coerceIn(0f, 1f)).pressable(name, cue, state, enabled, { goal = it }, onClick), Alignment.Center) {
+    Box(modifier.size(diameter).graphicsLayer { translationY = down * 2.dp.toPx(); scaleX = 1 - down * .04f; scaleY = scaleX }.drawBehind { drawCircle(Color(0xFF08090A), size.minDimension / 2) }.padding(diameter * .045f).roundKnob(down = { down }).pressable(name, cue, state, enabled, { goal = it }, onClick), Alignment.Center) {
         val turn = LocalTurn.current
+        if (lit || badge != null) Box(Modifier.fillMaxSize().drawBehind { drawCircle(Brush.radialGradient(listOf(Amber.copy(alpha = .26f), Color.Transparent)), size.minDimension * .5f) })
         if (badge != null) Label(badge, Modifier.graphicsLayer { rotationZ = turn }, (diameter.value * .36f).sp, Amber, true)
         else Icon(icon, if (lit) Amber else Color(0xFFD8D5CE), Modifier.size(diameter * .48f).graphicsLayer { rotationZ = turn + spin })
     }
@@ -130,7 +133,7 @@ fun Pill(text: String, modifier: Modifier = Modifier, color: Color = Ink, name: 
 /** Slider in the style of the body: a milled slot and a ribbed cap. */
 @Composable
 fun SlotSlider(value: Float, name: String, modifier: Modifier = Modifier, steps: Int = 20, state: String? = null, onChange: (Float) -> Unit) {
-    val feel = LocalFeel.current; val change by rememberUpdatedState(onChange); val now by rememberUpdatedState(value)
+    val feel = LocalFeel.current; val change by rememberUpdatedState(onChange); val now by rememberUpdatedState(value); val light = LocalLight.current
     Canvas(modifier.semantics {
         contentDescription = name; state?.let { stateDescription = it }
         progressBarRangeInfo(value) ; setProgressAction { change(it.coerceIn(0f, 1f)) }
@@ -148,8 +151,10 @@ fun SlotSlider(value: Float, name: String, modifier: Modifier = Modifier, steps:
         drawRoundRect(Amber.copy(alpha = .75f), Offset(pad, cy - r / 3), androidx.compose.ui.geometry.Size(x - pad, r * .66f), androidx.compose.ui.geometry.CornerRadius(r))
         val w = 15.dp.toPx(); val h = 13.dp.toPx(); val c = androidx.compose.ui.geometry.CornerRadius(6.dp.toPx())
         drawRoundRect(Color(0x99000000), Offset(x - w, cy - h + 4.dp.toPx()), androidx.compose.ui.geometry.Size(2 * w, 2 * h), c)
-        drawRoundRect(Brush.verticalGradient(listOf(Color(0xFF5B5F65), Color(0xFF2C2E31)), cy - h, cy + h), Offset(x - w, cy - h), androidx.compose.ui.geometry.Size(2 * w, 2 * h), c)
-        for (i in -3..3) if (i != 0) drawLine(Color(0x66000000), Offset(x + i * w * .24f, cy - h * .6f), Offset(x + i * w * .24f, cy + h * .6f), 1.5.dp.toPx())
+        val l = light.value.x
+        drawRoundRect(Brush.verticalGradient(listOf(Color(0xFFB4B9BF), Color(0xFF3A3D41), Color(0xFF17181A)), cy - h, cy + h), Offset(x - w, cy - h), androidx.compose.ui.geometry.Size(2 * w, 2 * h), c)
+        val e = 1.2.dp.toPx(); drawRoundRect(Brush.horizontalGradient(listOf(lerp(Color(0xFF33363A), Color(0xFF7B8188), (.5f - l * .6f).coerceIn(0f, 1f)), Color(0xFF3D4044), lerp(Color(0xFF33363A), Color(0xFF7B8188), (.5f + l * .6f).coerceIn(0f, 1f))), x - w, x + w), Offset(x - w + e, cy - h + e), androidx.compose.ui.geometry.Size(2 * (w - e), 2 * (h - e)), c)
+        for (i in -3..3) if (i != 0) { val gx = x + i * w * .24f; drawLine(Color(0xB3000000), Offset(gx, cy - h * .62f), Offset(gx, cy + h * .62f), 1.5.dp.toPx()); drawLine(Color(0x40FFFFFF), Offset(gx + 1.2.dp.toPx(), cy - h * .62f), Offset(gx + 1.2.dp.toPx(), cy + h * .62f), .8.dp.toPx()) }
         drawLine(Amber, Offset(x, cy - h * .7f), Offset(x, cy + h * .7f), 2.5.dp.toPx(), StrokeCap.Round)
     }
 }
@@ -161,7 +166,7 @@ private fun androidx.compose.ui.semantics.SemanticsPropertyReceiver.setProgressA
 fun Toggle(on: Boolean, name: String, onChange: (Boolean) -> Unit) {
     val x by animateFloatAsState(if (on) 1f else 0f, spring(.55f, 500f), label = "toggle"); val shape = RoundedCornerShape(16.dp)
     Box(Modifier.size(56.dp, 32.dp).pit(shape, androidx.compose.ui.graphics.lerp(Color(0xFF0B0C0D), Color(0xFFB87010), x.coerceIn(0f, 1f))).pressable(name, Cue.SWITCH, if (on) "On" else "Off") { onChange(!on) }) {
-        Box(Modifier.graphicsLayer { translationX = (3 + 24 * x).dp.toPx(); translationY = 3.dp.toPx() }.size(26.dp).knob(CircleShape))
+        Box(Modifier.graphicsLayer { translationX = (3 + 24 * x).dp.toPx(); translationY = 3.dp.toPx() }.size(26.dp).roundKnob())
     }
 }
 fun Modifier.clipRound(r: Dp) = clip(RoundedCornerShape(r))

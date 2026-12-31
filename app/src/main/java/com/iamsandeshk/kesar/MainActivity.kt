@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
     private val needed = buildList { add(Manifest.permission.CAMERA); if (Build.VERSION.SDK_INT < 29) add(Manifest.permission.WRITE_EXTERNAL_STORAGE) }.toTypedArray()
     private var allowed by mutableStateOf(false); private var asked by mutableStateOf(false)
     private val roll = mutableStateOf<Float?>(null)
+    private val light = mutableStateOf(RestLight)
     private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { asked = true; check() }
     private lateinit var turning: OrientationEventListener
 
@@ -56,6 +57,7 @@ class MainActivity : ComponentActivity() {
         override fun onAccuracyChanged(s: Sensor?, a: Int) = Unit
         override fun onSensorChanged(e: SensorEvent) {
             x += (e.values[0] - x) * .2f; y += (e.values[1] - y) * .2f
+            val l = lightFrom(x, y); if ((l - light.value).getDistance() > .02f) light.value = l
             if (hypot(x, y) < 2.5f) { roll.value = null; return }          // lying flat: there is no horizon
             val a = Math.toDegrees(atan2(x, y).toDouble()).toFloat() + shell.turn; var d = ((a % 360) + 540) % 360 - 180
             if (abs(d) > 60) d = 0f
@@ -78,7 +80,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         setContent {
-            CompositionLocalProvider(LocalFeel provides shell.feel) {
+            CompositionLocalProvider(LocalFeel provides shell.feel, LocalLight provides light) {
                 if (!allowed) Welcome() else {
                     LaunchedEffect(shell.loaded) { if (shell.loaded) shell.engine.start(shell.settings) }
                     LaunchedEffect(shell.flashing) { window.attributes = window.attributes.apply { screenBrightness = if (shell.flashing) 1f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE } }
@@ -97,7 +99,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun Welcome() = Column(Modifier.fillMaxSize().background(BodyBrush).safeDrawingPadding().padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+    private fun Welcome() = Column(Modifier.fillMaxSize().body().safeDrawingPadding().padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
         Label("Kesar needs the camera to take photos.", size = 22.sp, bold = true, align = TextAlign.Center)
         Label("Photos stay on this phone. The app has no internet access.", Modifier.padding(top = 10.dp, bottom = 26.dp), 16.sp, Soft, align = TextAlign.Center)
         Pill("Allow camera", Modifier.size(200.dp, 52.dp), Amber) {

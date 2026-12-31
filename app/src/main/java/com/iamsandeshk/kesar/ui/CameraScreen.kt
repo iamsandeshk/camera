@@ -4,7 +4,9 @@ import android.graphics.SurfaceTexture
 import android.view.Surface
 import android.view.TextureView
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -23,6 +25,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -34,6 +37,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -60,7 +64,7 @@ fun shutterText(ns: Long?): String = when {
 fun CameraScreen(shell: Shell, roll: State<Float?>) {
     val s = shell.settings; val cam by shell.engine.state.collectAsState(); val photos by shell.library.photos.collectAsState()
     BackHandler(shell.sheet != Sheet.NONE) { shell.sheet = Sheet.NONE }
-    BoxWithConstraints(Modifier.fillMaxSize().background(BodyBrush).safeDrawingPadding()) {
+    BoxWithConstraints(Modifier.fillMaxSize().body().safeDrawingPadding()) {
         val u = min(maxWidth.value / 392f, maxHeight.value / 812f).dp
         val spare = (maxHeight - u * 812).coerceAtLeast(0.dp); val left = (maxWidth - u * 392) / 2
         Box(Modifier.offset(left).width(u * 392).fillMaxHeight()) {
@@ -73,12 +77,13 @@ fun CameraScreen(shell: Shell, roll: State<Float?>) {
                     RoundButton(Icons.SETTINGS, "Settings", u * 46) { shell.sheet = Sheet.SETTINGS }
                 }
             }
-            Finder(shell, cam, roll, Modifier.offset(u * 12, y1 + u * 66), u)
+            val rolling = remember { Rolling() }
+            Finder(shell, cam, roll, rolling, Modifier.offset(u * 12, y1 + u * 66), u)
             LcdStrip(shell, cam, Modifier.offset(u * 12, y1 + u * 556), u)
-            FilterWheel(shell.catalog.index(s.look.filter), shell.catalog.all.size, shell.filter.name, Modifier.offset(u * 12, y2 + u * 614), u) { shell.select(shell.catalog.all[it].id) }
+            FilterWheel(shell.catalog.index(s.look.filter), shell.catalog.all.size, shell.filter.name, Modifier.offset(u * 12, y2 + u * 614), u, rolling) { shell.select(shell.catalog.all[it].id) }
             LensSlider(cam.zoom, cam.lenses.map { it.zoom }, cam.zoomRange.upper, Modifier.offset(u * 236, y2 + u * 614), u) { shell.engine.zoom(it) }
             val latest = photos.firstOrNull(); val thumb = latest?.let { rememberImage(shell.library.thumb(it.id), it.exports.size) }
-            FilmFrame(thumb, photos.any { it.stage == Stage.WAITING || it.stage == Stage.WORKING }, Modifier.offset(u * 14, y2 + u * 700), u) { shell.screen = Screen.Gallery }
+            FilmFrame(thumb, latest?.id, photos.any { it.stage == Stage.WAITING || it.stage == Stage.WORKING }, Modifier.offset(u * 14, y2 + u * 700), u) { shell.screen = Screen.Gallery }
             ExposureDial(cam.ev, cam.evRange.lower..cam.evRange.upper, cam.evStep, Modifier.offset(u * 90, y2 + u * 690), u) { shell.engine.ev(it) }
             Shutter(Modifier.offset(u * 203, y2 + u * 684), u, cam.busy, shell.countdown > 0) { shell.fire() }
             if (cam.hasFront) {
@@ -107,7 +112,7 @@ private fun BoxWithConstraintsScope.SheetHost(open: Boolean, content: @Composabl
 
 // ------------------------------------------------------------------ viewfinder
 @Composable
-private fun Finder(shell: Shell, cam: CameraState, roll: State<Float?>, modifier: Modifier, u: Dp) {
+private fun Finder(shell: Shell, cam: CameraState, roll: State<Float?>, rolling: Rolling, modifier: Modifier, u: Dp) {
     val s = shell.settings; val scope = rememberCoroutineScope()
     val doors by animateFloatAsState(if (s.ratio == Ratio.SQUARE) 1f else 0f, spring(.72f, 190f), label = "doors")
     var spot by remember { mutableStateOf<Offset?>(null) }; var good by remember { mutableStateOf<Boolean?>(null) }; val pulse = remember { Animatable(1f) }
@@ -120,7 +125,7 @@ private fun Finder(shell: Shell, cam: CameraState, roll: State<Float?>, modifier
         spot = o; good = null; scope.launch { pulse.snapTo(1.35f); pulse.animateTo(1f, spring(.45f, 500f)) }
         shell.engine.focus(o.x / w, o.y / h, lock) { good = it }
     }
-    Box(modifier.size(u * 368, u * 482).pit(RoundedCornerShape(u * 30), Color(0xFF060606)), Alignment.Center) {
+    Box(modifier.size(u * 368, u * 482).trim(u * 30, u * 2).pit(RoundedCornerShape(u * 30), Color(0xFF060606)), Alignment.Center) {
         Box(Modifier.size(u * 352, u * 352 * 4 / 3).clip(RoundedCornerShape(u * 23)).background(Color.Black)
             .semantics { contentDescription = "Viewfinder"; stateDescription = shell.filter.name }
             .pointerInput(Unit) {
@@ -189,13 +194,32 @@ private fun Finder(shell: Shell, cam: CameraState, roll: State<Float?>, modifier
                     }
                 }
             }
+            NameRibbon(shell.catalog, rolling, Modifier.align(Alignment.BottomCenter).offset(y = -u * 58.6f * doors), u)
             if (shell.countdown > 0) Label("${shell.countdown}", Modifier.align(Alignment.Center).graphicsLayer { rotationZ = -shell.turn.toFloat() }, (u.value * 120).sp, Color(0xE6FFFFFF), true, Condensed)
             val err = shell.problem ?: cam.error
             if (err != null) Column(Modifier.align(Alignment.Center).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Label(err, size = 16.sp, color = Coral, align = TextAlign.Center); Spacer(Modifier.height(14.dp))
                 if (shell.problem == null) Pill("Try again", Modifier.size(150.dp, 48.dp)) { scope.launch { shell.engine.start(shell.settings, cam.front) } }
-            } else shell.message?.let { m ->
+            } else shell.message?.takeIf { it != shell.filter.name || !rolling.live }?.let { m ->
                 Box(Modifier.align(Alignment.TopCenter).offset(y = u * (12 + 58 * doors)).background(Color(0xB8000000), RoundedCornerShape(16.dp)).padding(horizontal = 14.dp, vertical = 5.dp)) { Label(m, size = 15.sp, bold = true) }
+            }
+        }
+    }
+}
+
+/** Neighbouring filter names slide past while the wheel turns. */
+@Composable
+private fun NameRibbon(catalog: FilterCatalog, rolling: Rolling, modifier: Modifier, u: Dp) {
+    var show by remember { mutableStateOf(false) }
+    LaunchedEffect(rolling.live) { if (rolling.live) show = true else { delay(500); show = false } }
+    AnimatedVisibility(show, modifier, enter = fadeIn(tween(90)), exit = fadeOut(tween(260))) {
+        val near by remember { derivedStateOf { rolling.at.roundToInt() } }; val n = catalog.all.size
+        Box(Modifier.fillMaxWidth().height(u * 92).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB8000000)))).clearAndSetSemantics { }, Alignment.BottomCenter) {
+            Label(catalog.all[Math.floorMod(near, n)].family, Modifier.padding(bottom = u * 44), (u.value * 13).sp, Lcd, true, Condensed)
+            for (i in near - 2..near + 2) key(i) {
+                Label(catalog.all[Math.floorMod(i, n)].name, Modifier.padding(bottom = u * 13).requiredWidth(u * 150).graphicsLayer {
+                    val d = i - rolling.at; translationX = d * (u * 118).toPx(); alpha = (1 - abs(d) * .55f).coerceIn(0f, 1f); val k = 1 - abs(d).coerceAtMost(2f) * .2f; scaleX = k; scaleY = k; rotationY = d * 24f
+                }, (u.value * 21).sp, Color.White, true, align = TextAlign.Center, lines = 1)
             }
         }
     }
@@ -205,12 +229,13 @@ private fun Finder(shell: Shell, cam: CameraState, roll: State<Float?>, modifier
 @Composable
 private fun LcdStrip(shell: Shell, cam: CameraState, modifier: Modifier, u: Dp) {
     val s = shell.settings; val shape = RoundedCornerShape(u * 13); val small = (u.value * 13).sp; val big = (u.value * 17.5f).sp
-    @Composable fun Cell(t: String, v: String, w: Dp?, name: String, hot: Boolean = false, click: () -> Unit) {
-        Column((if (w == null) Modifier else Modifier.width(w)).fillMaxHeight().pressable("$name $v", onClick = click), Arrangement.Center) { Label(t, size = small, color = LcdDim, family = Condensed, bold = true, lines = 1); Label(v, size = big, color = if (hot) Color(0xFFFFE2B0) else Lcd, family = Condensed, bold = true, lines = 1) }
+    @Composable fun Cell(t: String, v: String, w: Dp?, name: String, hot: Boolean = false, slides: Boolean = false, click: () -> Unit) {
+        Column((if (w == null) Modifier else Modifier.width(w)).fillMaxHeight().pressable("$name $v", onClick = click), Arrangement.Center) { Label(t, size = small, color = LcdDim, family = Condensed, bold = true, lines = 1); if (slides) AnimatedContent(v, transitionSpec = { (slideInVertically(spring(.8f, 500f)) { it } + fadeIn(tween(90))) togetherWith (slideOutVertically(spring(1f, 700f)) { -it } + fadeOut(tween(90))) }, label = "value") { Label(it, size = big, color = Lcd, family = Condensed, bold = true, lines = 1) }
+            else Label(v, size = big, color = if (hot) Color(0xFFFFE2B0) else Lcd, family = Condensed, bold = true, lines = 1) }
     }
-    Row(modifier.size(u * 368, u * 50).pit(shape, Color(0xFF1B150B)).drawBehindSheen().padding(horizontal = u * 13), Arrangement.spacedBy(u * 6), Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { Cell(shell.filter.family, shell.filter.name, null, "Filter") { shell.sheet = Sheet.FILTERS } }
-        Cell("Ratio", s.ratio.label, u * 34, "Ratio") { shell.ratio() }
+    Row(modifier.size(u * 368, u * 50).trim(u * 13, u * 1.6f).pit(shape, Color(0xFF1B150B)).glass(shape).padding(horizontal = u * 13), Arrangement.spacedBy(u * 6), Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { Cell(shell.filter.family, shell.filter.name, null, "Filter", slides = true) { shell.sheet = Sheet.FILTERS } }
+        Cell("Ratio", s.ratio.label, u * 34, "Ratio", slides = true) { shell.ratio() }
         val m = cam.manual
         Cell("ISO", "${m.iso ?: cam.iso ?: "–"}", u * 40, "ISO", m.iso != null) { shell.sheet = Sheet.MANUAL }
         Cell("Shutter", shutterText(m.shutterNs ?: cam.shutterNs), u * 50, "Shutter speed", m.shutterNs != null) { shell.sheet = Sheet.MANUAL }
@@ -222,7 +247,18 @@ private fun LcdStrip(shell: Shell, cam: CameraState, modifier: Modifier, u: Dp) 
         }
     }
 }
-private fun Modifier.drawBehindSheen() = background(Brush.verticalGradient(0f to Color(0x00000000), .5f to Color(0x0AFFFFFF), .51f to Color(0x00000000)))
+/** Warm backlight, fine display lines, and a window reflection that slides with the light. */
+@Composable
+private fun Modifier.glass(shape: Shape): Modifier {
+    val light = LocalLight.current
+    return clip(shape).drawWithContent {
+        drawRect(Brush.radialGradient(listOf(Color(0x2EFFAB2E), Color.Transparent), center, size.width * .55f))
+        drawContent()
+        val gap = 3.dp.toPx(); var y = 0f; while (y < size.height) { drawRect(Color(0x1F000000), Offset(0f, y), Size(size.width, gap / 3)); y += gap }
+        val x = size.width * (.5f - light.value.x * .7f); val w = size.width * .13f; val k = size.height * .7f
+        for ((o, a) in listOf(0f to .06f, w * 1.35f to .03f)) drawPath(Path().apply { moveTo(x + o + k, 0f); lineTo(x + o + w + k, 0f); lineTo(x + o + w, size.height); lineTo(x + o, size.height); close() }, Color.White, alpha = a)
+    }
+}
 
 // ------------------------------------------------------------------ filters
 @Composable
