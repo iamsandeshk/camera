@@ -1,0 +1,57 @@
+{
+ "id": "motion_film_smoke_break",
+ "name": "Smoke Break",
+ "family": "Motion Film",
+ "lut": "luts/motion_film_smoke_break.lut",
+ "grade": {
+  "exp": 0,
+  "con": 0.72,
+  "sat": 0.42,
+  "sh": [
+   0.0,
+   0.015,
+   0.0
+  ],
+  "hi": [
+   0.01,
+   0.01,
+   -0.03
+  ],
+  "fade": 0.2,
+  "white": 0.86
+ },
+ "effects": {
+  "grain": 0.06,
+  "grainSize": 1.4,
+  "grainColor": 0,
+  "halation": 0,
+  "halationColor": [
+   1,
+   0.35,
+   0.12
+  ],
+  "bloom": 0,
+  "bloomThreshold": 0.62,
+  "diffusion": 0.6,
+  "vignette": 0,
+  "vignetteStart": 0.35,
+  "leak": 0,
+  "leakKind": 0,
+  "leakColor": [
+   1,
+   0.5,
+   0.2
+  ],
+  "leakPos": [
+   1,
+   0.3
+  ],
+  "scan": 0,
+  "scanCount": 260,
+  "scanJitter": 0,
+  "chroma": 0,
+  "blur": 0,
+  "blurAngle": 0,
+  "blurMask": 0
+ }
+}

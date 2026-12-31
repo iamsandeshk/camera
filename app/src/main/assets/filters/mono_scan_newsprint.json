@@ -1,0 +1,62 @@
+{
+ "id": "mono_scan_newsprint",
+ "name": "Newsprint",
+ "family": "Mono Scan",
+ "lut": "luts/mono_scan_newsprint.lut",
+ "grade": {
+  "exp": 0,
+  "con": 1.5,
+  "sat": 1,
+  "sh": [
+   0.01,
+   0.01,
+   0.0
+  ],
+  "hi": [
+   0.03,
+   0.015,
+   -0.05
+  ],
+  "fade": 0.17,
+  "white": 0.88,
+  "mono": [
+   0.3,
+   0.5,
+   0.2
+  ]
+ },
+ "effects": {
+  "grain": 0.05,
+  "grainSize": 2.2,
+  "grainColor": 0,
+  "halation": 0,
+  "halationColor": [
+   1,
+   0.35,
+   0.12
+  ],
+  "bloom": 0,
+  "bloomThreshold": 0.62,
+  "diffusion": 0,
+  "vignette": 0,
+  "vignetteStart": 0.35,
+  "leak": 0,
+  "leakKind": 0,
+  "leakColor": [
+   1,
+   0.5,
+   0.2
+  ],
+  "leakPos": [
+   1,
+   0.3
+  ],
+  "scan": 0.42,
+  "scanCount": 120,
+  "scanJitter": 0,
+  "chroma": 0,
+  "blur": 0,
+  "blurAngle": 0,
+  "blurMask": 0
+ }
+}

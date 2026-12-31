@@ -1,0 +1,72 @@
+{
+ "id": "motion_film_cyan_stair",
+ "name": "Cyan Stair",
+ "family": "Motion Film",
+ "lut": "luts/motion_film_cyan_stair.lut",
+ "grade": {
+  "exp": 0.05,
+  "con": 1.28,
+  "sat": 0.88,
+  "sh": [
+   -0.06,
+   0.035,
+   0.05
+  ],
+  "mid": [
+   -0.03,
+   0.015,
+   0.01
+  ],
+  "hi": [
+   0.02,
+   0.02,
+   -0.03
+  ],
+  "hue": {
+   "r": [
+    12,
+    1.15,
+    0
+   ],
+   "b": [
+    -34,
+    0.9,
+    0
+   ]
+  }
+ },
+ "effects": {
+  "grain": 0.03,
+  "grainSize": 1,
+  "grainColor": 0,
+  "halation": 0,
+  "halationColor": [
+   1,
+   0.35,
+   0.12
+  ],
+  "bloom": 0,
+  "bloomThreshold": 0.62,
+  "diffusion": 0,
+  "vignette": 0.22,
+  "vignetteStart": 0.35,
+  "leak": 0,
+  "leakKind": 0,
+  "leakColor": [
+   1,
+   0.5,
+   0.2
+  ],
+  "leakPos": [
+   1,
+   0.3
+  ],
+  "scan": 0,
+  "scanCount": 260,
+  "scanJitter": 0,
+  "chroma": 0,
+  "blur": 0,
+  "blurAngle": 0,
+  "blurMask": 0
+ }
+}

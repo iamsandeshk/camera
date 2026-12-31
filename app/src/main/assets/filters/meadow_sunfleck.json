@@ -1,0 +1,63 @@
+{
+ "id": "meadow_sunfleck",
+ "name": "Sunfleck",
+ "family": "Meadow",
+ "lut": "luts/meadow_sunfleck.lut",
+ "grade": {
+  "exp": 0.05,
+  "con": 1.15,
+  "sat": 1.0,
+  "temp": 0.18,
+  "sh": [
+   0.0,
+   0.025,
+   0.0
+  ],
+  "hi": [
+   0.03,
+   0.02,
+   -0.09
+  ],
+  "hue": {
+   "g": [
+    -24,
+    1.0,
+    0
+   ]
+  }
+ },
+ "effects": {
+  "grain": 0.02,
+  "grainSize": 1,
+  "grainColor": 0,
+  "halation": 0,
+  "halationColor": [
+   1,
+   0.35,
+   0.12
+  ],
+  "bloom": 0.4,
+  "bloomThreshold": 0.62,
+  "diffusion": 0,
+  "vignette": 0,
+  "vignetteStart": 0.35,
+  "leak": 0.75,
+  "leakKind": 2,
+  "leakColor": [
+   1,
+   0.92,
+   0.55
+  ],
+  "leakPos": [
+   1.05,
+   -0.1
+  ],
+  "scan": 0,
+  "scanCount": 260,
+  "scanJitter": 0,
+  "chroma": 0,
+  "blur": 0,
+  "blurAngle": 0,
+  "blurMask": 0
+ }
+}

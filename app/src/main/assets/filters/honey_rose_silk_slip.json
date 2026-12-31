@@ -1,0 +1,57 @@
+{
+ "id": "honey_rose_silk_slip",
+ "name": "Silk Slip",
+ "family": "Honey Rose",
+ "lut": "luts/honey_rose_silk_slip.lut",
+ "grade": {
+  "exp": 0.32,
+  "con": 1.0,
+  "sat": 0.5,
+  "tint": 0.05,
+  "sh": [
+   0.045,
+   0.015,
+   0.035
+  ],
+  "hi": [
+   0.015,
+   0.0,
+   0.02
+  ],
+  "fade": 0.05
+ },
+ "effects": {
+  "grain": 0.012,
+  "grainSize": 1,
+  "grainColor": 0,
+  "halation": 0,
+  "halationColor": [
+   1,
+   0.35,
+   0.12
+  ],
+  "bloom": 0.45,
+  "bloomThreshold": 0.62,
+  "diffusion": 1.0,
+  "vignette": 0,
+  "vignetteStart": 0.35,
+  "leak": 0,
+  "leakKind": 0,
+  "leakColor": [
+   1,
+   0.5,
+   0.2
+  ],
+  "leakPos": [
+   1,
+   0.3
+  ],
+  "scan": 0,
+  "scanCount": 260,
+  "scanJitter": 0,
+  "chroma": 0,
+  "blur": 0,
+  "blurAngle": 0,
+  "blurMask": 0
+ }
+}

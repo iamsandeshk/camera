@@ -1,0 +1,57 @@
+{
+ "id": "flash_dream_midnight_satin",
+ "name": "Midnight Satin",
+ "family": "Flash Dream",
+ "lut": "luts/flash_dream_midnight_satin.lut",
+ "grade": {
+  "exp": -1.0,
+  "con": 1.12,
+  "sat": 0.8,
+  "temp": -0.22,
+  "sh": [
+   0.0,
+   0.02,
+   0.075
+  ],
+  "hi": [
+   0.0,
+   0.0,
+   0.05
+  ],
+  "fade": 0.03
+ },
+ "effects": {
+  "grain": 0.05,
+  "grainSize": 1,
+  "grainColor": 0,
+  "halation": 0,
+  "halationColor": [
+   1,
+   0.35,
+   0.12
+  ],
+  "bloom": 0.6,
+  "bloomThreshold": 0.4,
+  "diffusion": 0.3,
+  "vignette": 0.45,
+  "vignetteStart": 0.35,
+  "leak": 0,
+  "leakKind": 0,
+  "leakColor": [
+   1,
+   0.5,
+   0.2
+  ],
+  "leakPos": [
+   1,
+   0.3
+  ],
+  "scan": 0,
+  "scanCount": 260,
+  "scanJitter": 0,
+  "chroma": 0,
+  "blur": 0,
+  "blurAngle": 0,
+  "blurMask": 0
+ }
+}

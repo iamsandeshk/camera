@@ -1,0 +1,70 @@
+{
+ "id": "golden_hour_lilac_dusk",
+ "name": "Lilac Dusk",
+ "family": "Golden Hour",
+ "lut": "luts/golden_hour_lilac_dusk.lut",
+ "grade": {
+  "exp": 0.05,
+  "con": 0.95,
+  "sat": 0.85,
+  "temp": -0.02,
+  "tint": 0.17,
+  "sh": [
+   0.045,
+   0.0,
+   0.08
+  ],
+  "hi": [
+   0.05,
+   -0.01,
+   -0.02
+  ],
+  "fade": 0.06,
+  "hue": {
+   "b": [
+    24,
+    1.25,
+    0.02
+   ],
+   "y": [
+    -28,
+    1.1,
+    0
+   ]
+  }
+ },
+ "effects": {
+  "grain": 0.025,
+  "grainSize": 1,
+  "grainColor": 0,
+  "halation": 0,
+  "halationColor": [
+   1,
+   0.35,
+   0.12
+  ],
+  "bloom": 0.4,
+  "bloomThreshold": 0.62,
+  "diffusion": 0.3,
+  "vignette": 0,
+  "vignetteStart": 0.35,
+  "leak": 0.28,
+  "leakKind": 0,
+  "leakColor": [
+   0.75,
+   0.4,
+   0.9
+  ],
+  "leakPos": [
+   0.5,
+   1.0
+  ],
+  "scan": 0,
+  "scanCount": 260,
+  "scanJitter": 0,
+  "chroma": 0,
+  "blur": 0,
+  "blurAngle": 0,
+  "blurMask": 0
+ }
+}

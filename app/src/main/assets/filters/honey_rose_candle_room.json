@@ -1,0 +1,64 @@
+{
+ "id": "honey_rose_candle_room",
+ "name": "Candle Room",
+ "family": "Honey Rose",
+ "lut": "luts/honey_rose_candle_room.lut",
+ "grade": {
+  "exp": -0.95,
+  "con": 1.28,
+  "sat": 0.95,
+  "temp": 0.36,
+  "sh": [
+   0.05,
+   0.012,
+   0.0
+  ],
+  "hi": [
+   0.08,
+   -0.01,
+   -0.14
+  ],
+  "fade": 0.03,
+  "hue": {
+   "g": [
+    -24,
+    0.7,
+    0
+   ]
+  }
+ },
+ "effects": {
+  "grain": 0.05,
+  "grainSize": 1,
+  "grainColor": 0,
+  "halation": 0.6,
+  "halationColor": [
+   1,
+   0.35,
+   0.12
+  ],
+  "bloom": 1.1,
+  "bloomThreshold": 0.4,
+  "diffusion": 0,
+  "vignette": 0.6,
+  "vignetteStart": 0.25,
+  "leak": 0,
+  "leakKind": 0,
+  "leakColor": [
+   1,
+   0.5,
+   0.2
+  ],
+  "leakPos": [
+   1,
+   0.3
+  ],
+  "scan": 0,
+  "scanCount": 260,
+  "scanJitter": 0,
+  "chroma": 0,
+  "blur": 0,
+  "blurAngle": 0,
+  "blurMask": 0
+ }
+}

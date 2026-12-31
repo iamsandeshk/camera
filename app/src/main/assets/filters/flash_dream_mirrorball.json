@@ -1,0 +1,57 @@
+{
+ "id": "flash_dream_mirrorball",
+ "name": "Mirrorball",
+ "family": "Flash Dream",
+ "lut": "luts/flash_dream_mirrorball.lut",
+ "grade": {
+  "exp": -0.3,
+  "con": 1.3,
+  "sat": 1.15,
+  "hue": {
+   "b": [
+    18,
+    1.4,
+    0
+   ],
+   "y": [
+    -12,
+    1.1,
+    0
+   ]
+  }
+ },
+ "effects": {
+  "grain": 0.02,
+  "grainSize": 1,
+  "grainColor": 0,
+  "halation": 0,
+  "halationColor": [
+   1,
+   0.35,
+   0.12
+  ],
+  "bloom": 0.85,
+  "bloomThreshold": 0.55,
+  "diffusion": 0,
+  "vignette": 0.35,
+  "vignetteStart": 0.35,
+  "leak": 0,
+  "leakKind": 0,
+  "leakColor": [
+   1,
+   0.5,
+   0.2
+  ],
+  "leakPos": [
+   1,
+   0.3
+  ],
+  "scan": 0,
+  "scanCount": 260,
+  "scanJitter": 0,
+  "chroma": 0.011,
+  "blur": 0.035,
+  "blurAngle": 0.6,
+  "blurMask": 1
+ }
+}
