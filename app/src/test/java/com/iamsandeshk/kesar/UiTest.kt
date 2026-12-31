@@ -220,6 +220,7 @@ class UiTest {
         node("Keep").performTouchInput { click() }; rule.waitForIdle(); assertNotNull(shell.library[id])
         node("Delete").performTouchInput { click() }; node("Delete for good").performTouchInput { click() }
         rule.waitUntil(5000) { shell.library[id] == null }; assertEquals(n - 1, shell.library.photos.value.size)
-        assertFalse(File(RuntimeEnvironment.getApplication().filesDir, "originals/$id").exists())
+        val gone = File(RuntimeEnvironment.getApplication().filesDir, "originals/$id"); rule.waitUntil(5000) { !gone.exists() }
+        rule.waitForIdle(); assertFalse("the folder came back", gone.exists())
     }
 }

@@ -55,6 +55,20 @@ class DarkroomTest {
         assertTrue("tile seam $worst", worst <= 257 * 1.5); assertTrue("preview mismatch $off", off < 4)
     }
 
+    /** Stands in for phones with a telephoto: frames of one scene through a 1x and a 3x lens. */
+    @Test fun lensFramesAreFusedWithoutChangingTheSize() {
+        val w = 640; val h = 480; val id = "91000"; val lib = app.library; val dir = lib.dir(id); val rnd = java.util.Random(5)
+        fun scene(x: Double, y: Double): Double { val c = kotlin.math.floor(x / 60).toInt() * 31 + kotlin.math.floor(y / 45).toInt() * 17; return 118 + 34 * sin(x / 97) + 17 * sin(x * .61 + 3 * sin(y * .021)) + 13 * sin(x * 2.1 - y * 1.6) + (Math.floorMod(c * 7919, 41) - 20) * .9 }
+        // The footprint of a pixel is wider than the pixel: real lenses are a little soft, which is what the telephoto can improve.
+        fun lens(z: Double, n: Int) = DoubleArray(w * h) { i -> var s = 0.0; for (a in 0 until n) for (b in 0 until n) s += scene(w / 2 + (i % w + ((a + .5) / n - .5) * 1.55 - w / 2) / z, h / 2 + (i / w + ((b + .5) / n - .5) * 1.55 - h / 2) / z); s / (n * n) }
+        fun store(name: String, v: DoubleArray, zoom: Float): Frame { val o = ByteArray(w * h * 3 / 2) { i -> if (i < w * h) (v[i] + rnd.nextGaussian() * 4).toInt().coerceIn(0, 255).toByte() else 128.toByte() }; File(dir, name).writeBytes(o); return Frame(name, w, h, zoom) }
+        val near = lens(1.0, 3); val far = lens(3.0, 2)
+        val p = lib.put(Photo(id, System.currentTimeMillis(), Kind.BURST, Ratio.FOUR_THREE, Look("honey_rose_tea_rose"), exif = 6, frames = List(3) { store("f$it.yuv", near, 1f) } + List(2) { store("f${3 + it}.yuv", far, 3f) }))
+        val d = Darkroom(ctx, app.catalog, lib).develop(p, true, false); say("lens fusion: ${d.note}; ${d.latest}")
+        assertEquals(h, d.latest!!.w); assertEquals(w, d.latest!!.h); assertTrue(d.note!!, "added detail" in d.note!!); assertTrue(d.frames.isEmpty()); assertTrue(lib.master(id).exists()); assertFalse(File(dir, "f0.yuv").exists())
+        lib.delete(id)
+    }
+
     @Test fun savedPhotosHaveTheExactCropSize() {
         val lib = app.library; val dark = Darkroom(ctx, app.catalog, lib)
         for ((i, t) in listOf(Triple(Ratio.FOUR_THREE, true, 6), Triple(Ratio.SQUARE, true, 1), Triple(Ratio.SQUARE, false, 8), Triple(Ratio.FOUR_THREE, false, 3)).withIndex()) {

@@ -85,6 +85,8 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
     private var bound: List<Any?>? = null
     private var turn = 0
     private var trouble: Job? = null
+    /** Tests switch this off to take the path of phones that cannot stream full-size frames. */
+    @androidx.annotation.VisibleForTesting var streams = true
     var screenFlash: ImageCapture.ScreenFlash? = null
     private val facts = ArrayDeque<FrameFacts>()
     /** Waiting times are multiplied by this; tests on slow emulated cameras raise it. */
@@ -175,8 +177,9 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
 
         val wantBurst = settings.burst && !flashOn && !slow
         val tries = buildList<Triple<ImageCapture?, ImageAnalysis?, Boolean>> {
-            if (wantBurst) { add(Triple(still(false), stream(), false)); if (settings.flash == Flash.OFF) add(Triple(null, stream(), false)) }
-            if (raw) add(Triple(still(true), null, true))
+            if (wantBurst && streams) { add(Triple(still(false), stream(), false)); if (settings.flash == Flash.OFF) add(Triple(null, stream(), false)) }
+            // A burst of JPEGs needs the plain mode: RAW + JPEG cannot deliver a JPEG alone.
+            if (raw && !wantBurst) add(Triple(still(true), null, true))
             add(Triple(still(false), null, false))
         }
         val best = unit.chars[android.hardware.camera2.CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP]?.let { m ->
@@ -337,7 +340,9 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
     private suspend fun take(jpeg: File, dng: File?, exposed: () -> Unit) {
         val c = checkNotNull(capture)
         fun out(f: File) = ImageCapture.OutputFileOptions.Builder(f).setMetadata(ImageCapture.Metadata().apply { isReversedHorizontal = unit.front }).build()
-        suspendCancellableCoroutine { k ->
+        // A camera that hangs must not keep the shutter blocked for ever.
+        val limit = (20_000 + (state.value.manual.shutterNs ?: 0) / 1_000_000 * 4) * patience
+        withTimeoutOrNull(limit) { suspendCancellableCoroutine<Unit> { k ->
             var left = if (dng != null) 2 else 1
             val cb = object : ImageCapture.OnImageSavedCallback {
                 override fun onCaptureStarted() = exposed()
@@ -345,7 +350,7 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
                 override fun onError(e: ImageCaptureException) { if (k.isActive) k.resumeWithException(e) }
             }
             if (dng != null) c.takePicture(out(dng), out(jpeg), main, cb) else c.takePicture(out(jpeg), main, cb)
-        }
+        } } ?: throw java.io.IOException("the camera did not deliver the photo in time")
     }
 
     private suspend fun single(p: Photo, exposed: () -> Unit): Photo {
@@ -461,12 +466,9 @@ class CameraEngine(private val context: Context, private val owner: LifecycleOwn
 
     /** The camera's report for this exact frame; it can arrive slightly after the picture. */
     private fun facts(i: ImageProxy): FrameFacts? {
-        repeat(30) { factsAt(i.imageInfo.timestamp)?.let { return it }; Thread.sleep(8) }
+        repeat(30 * patience.toInt()) { factsAt(i.imageInfo.timestamp)?.let { return it }; Thread.sleep(8) }
         return null
     }
-
-    /** Lets a test take the path used by phones that cannot stream full-size frames. */
-    @androidx.annotation.VisibleForTesting fun dropStreamForTest() { analysis?.let { provider?.unbind(it) }; analysis = null }
 
     fun close() { provider?.unbindAll(); frames.shutdown() }
 }

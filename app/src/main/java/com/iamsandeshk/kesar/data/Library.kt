@@ -64,8 +64,9 @@ class Library(private val context: Context) {
     fun original(id: String) = File(dir(id), "original.jpg")
     fun master(id: String) = File(dir(id), "master.png")
     fun dng(id: String) = File(dir(id), "original.dng")
-    fun thumb(id: String) = File(dir(id), "thumb.jpg")
-    fun view(id: String) = File(dir(id), "view.jpg")
+    // Looking at a photo that was just deleted must not bring its folder back.
+    fun thumb(id: String) = File(File(root, id), "thumb.jpg")
+    fun view(id: String) = File(File(root, id), "view.jpg")
     operator fun get(id: String) = state.value.firstOrNull { it.id == id }
 
     @Synchronized fun put(p: Photo): Photo {

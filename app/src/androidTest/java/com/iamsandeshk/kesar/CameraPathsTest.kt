@@ -39,7 +39,7 @@ class CameraPathsTest : LifecycleOwner {
     private suspend fun ready(s: Settings, front: Boolean = false) {
         for (i in 1..4) {
             cam.start(s, front)
-            if (withTimeoutOrNull(25_000) { cam.state.first { it.ready && it.iso != null || it.error != null } } != null) break
+            if (withTimeoutOrNull(25_000) { cam.state.first { it.ready && it.iso != null && it.error == null } } != null) break
             say("no camera frames after 25 s, try $i"); lifecycle.currentState = Lifecycle.State.CREATED; delay(3000); lifecycle.currentState = Lifecycle.State.RESUMED
         }
         assertNull(cam.state.value.error); delay(1500); view.state = view.state.copy(frozen = true)
@@ -110,7 +110,7 @@ class CameraPathsTest : LifecycleOwner {
     private fun assertEquals(a: Int, b: Int, tol: Int) = assertTrue("$a vs $b", kotlin.math.abs(a - b) <= tol)
 
     @Test fun f_jpegBurst() {
-        val p = runBlocking(Dispatchers.Main) { ready(plain.copy(burst = true)); cam.dropStreamForTest(); withTimeout(250_000) { cam.shoot(Look("honey_rose_tea_rose"), Ratio.SQUARE) {} } }
+        val p = runBlocking(Dispatchers.Main) { cam.streams = false; ready(plain.copy(burst = true)); assertEquals(Method.JPEG_BURST, cam.state.value.method); cam.manual(Manual(200, 120_000_000L)); delay(12_000); withTimeout(1_200_000) { cam.shoot(Look("honey_rose_tea_rose"), Ratio.SQUARE) {} } }
         say("jpeg burst ${p.frames}"); assertTrue(p.frames.size >= 5)
         val d = Darkroom(ctx, app.catalog, app.library).develop(rest(p), false, false); say("merged: ${d.note}; ${d.latest}"); assertEquals(d.latest!!.w, d.latest!!.h); assertEquals(minOf(d.sourceW, d.sourceH), d.latest!!.w)
         app.library.delete(p.id)
