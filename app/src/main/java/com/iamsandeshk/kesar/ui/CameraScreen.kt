@@ -4,9 +4,7 @@ import android.graphics.SurfaceTexture
 import android.view.Surface
 import android.view.TextureView
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.*
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -34,13 +32,19 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
@@ -62,9 +66,18 @@ fun shutterText(ns: Long?): String = when {
 
 @Composable
 fun CameraScreen(shell: Shell, roll: State<Float?>) {
-    val s = shell.settings; val cam by shell.engine.state.collectAsState(); val photos by shell.library.photos.collectAsState()
+    val cam by shell.engine.state.collectAsState(); val photos by shell.library.photos.collectAsState()
     BackHandler(shell.sheet != Sheet.NONE) { shell.sheet = Sheet.NONE }
-    BoxWithConstraints(Modifier.fillMaxSize().body().safeDrawingPadding()) {
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().body(alone = true))
+        CameraDeck(shell, cam, photos, roll)
+    }
+}
+
+@Composable
+private fun CameraDeck(shell: Shell, cam: CameraState, photos: List<Photo>, roll: State<Float?>) {
+    val s = shell.settings
+    BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
         val u = min(maxWidth.value / 392f, maxHeight.value / 812f).dp
         val spare = (maxHeight - u * 812).coerceAtLeast(0.dp); val left = (maxWidth - u * 392) / 2
         Box(Modifier.offset(left).width(u * 392).fillMaxHeight()) {
@@ -207,20 +220,23 @@ private fun Finder(shell: Shell, cam: CameraState, roll: State<Float?>, rolling:
     }
 }
 
-/** Neighbouring filter names slide past while the wheel turns. */
+/** Neighbouring filter names slide past while the wheel turns. Drawn, not composed: a click of the wheel must cost next to nothing. */
 @Composable
 private fun NameRibbon(catalog: FilterCatalog, rolling: Rolling, modifier: Modifier, u: Dp) {
     var show by remember { mutableStateOf(false) }
     LaunchedEffect(rolling.live) { if (rolling.live) show = true else { delay(500); show = false } }
-    AnimatedVisibility(show, modifier, enter = fadeIn(tween(90)), exit = fadeOut(tween(260))) {
-        val near by remember { derivedStateOf { rolling.at.roundToInt() } }; val n = catalog.all.size
-        Box(Modifier.fillMaxWidth().height(u * 92).background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB8000000)))).clearAndSetSemantics { }, Alignment.BottomCenter) {
-            Label(catalog.all[Math.floorMod(near, n)].family, Modifier.padding(bottom = u * 44), (u.value * 13).sp, Lcd, true, Condensed)
-            for (i in near - 2..near + 2) key(i) {
-                Label(catalog.all[Math.floorMod(i, n)].name, Modifier.padding(bottom = u * 13).requiredWidth(u * 150).graphicsLayer {
-                    val d = i - rolling.at; translationX = d * (u * 118).toPx(); alpha = (1 - abs(d) * .55f).coerceIn(0f, 1f); val k = 1 - abs(d).coerceAtMost(2f) * .2f; scaleX = k; scaleY = k; rotationY = d * 24f
-                }, (u.value * 21).sp, Color.White, true, align = TextAlign.Center, lines = 1)
-            }
+    val seen = animateFloatAsState(if (show) 1f else 0f, tween(if (show) 90 else 260), label = "names")
+    val measurer = rememberTextMeasurer(0); val names = remember(catalog, u) { HashMap<String, TextLayoutResult>() }
+    Canvas(modifier.fillMaxWidth().height(u * 92).graphicsLayer { alpha = seen.value }) {
+        if (seen.value == 0f) return@Canvas
+        val n = catalog.all.size; val at = rolling.at; val near = at.roundToInt()
+        fun text(s: String, size: Float, color: Color, family: FontFamily) = names.getOrPut(s + size) { measurer.measure(s, TextStyle(color = color, fontSize = (u.value * size).sp / fontScale, fontFamily = family, fontWeight = FontWeight.SemiBold), maxLines = 1) }
+        drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0xB8000000))))
+        val f = text(catalog.all[Math.floorMod(near, n)].family, 13f, Lcd, Condensed); drawText(f, topLeft = Offset(center.x - f.size.width / 2, size.height - (u * 44).toPx() - f.size.height))
+        for (i in near - 2..near + 2) {
+            val d = i - at; val a = 1 - abs(d) * .55f; if (a <= .02f) continue
+            val t = text(catalog.all[Math.floorMod(i, n)].name, 21f, Color.White, Barlow); val c = Offset(center.x + d * (u * 118).toPx(), size.height - (u * 13).toPx() - t.size.height / 2f)
+            scale(1 - abs(d).coerceAtMost(2f) * .2f, c) { drawText(t, alpha = a.coerceAtMost(1f), topLeft = c - Offset(t.size.width / 2f, t.size.height / 2f)) }
         }
     }
 }
@@ -230,7 +246,7 @@ private fun NameRibbon(catalog: FilterCatalog, rolling: Rolling, modifier: Modif
 private fun LcdStrip(shell: Shell, cam: CameraState, modifier: Modifier, u: Dp) {
     val s = shell.settings; val shape = RoundedCornerShape(u * 13); val small = (u.value * 13).sp; val big = (u.value * 17.5f).sp
     @Composable fun Cell(t: String, v: String, w: Dp?, name: String, hot: Boolean = false, slides: Boolean = false, click: () -> Unit) {
-        Column((if (w == null) Modifier else Modifier.width(w)).fillMaxHeight().pressable("$name $v", onClick = click), Arrangement.Center) { Label(t, size = small, color = LcdDim, family = Condensed, bold = true, lines = 1); if (slides) AnimatedContent(v, transitionSpec = { (slideInVertically(spring(.8f, 500f)) { it } + fadeIn(tween(90))) togetherWith (slideOutVertically(spring(1f, 700f)) { -it } + fadeOut(tween(90))) }, label = "value") { Label(it, size = big, color = Lcd, family = Condensed, bold = true, lines = 1) }
+        Column((if (w == null) Modifier else Modifier.width(w)).fillMaxHeight().pressable("$name $v", onClick = click), Arrangement.Center) { Label(t, size = small, color = LcdDim, family = Condensed, bold = true, lines = 1); if (slides) Slide(v, big)
             else Label(v, size = big, color = if (hot) Color(0xFFFFE2B0) else Lcd, family = Condensed, bold = true, lines = 1) }
     }
     Row(modifier.size(u * 368, u * 50).trim(u * 13, u * 1.6f).pit(shape, Color(0xFF1B150B)).glass(shape).padding(horizontal = u * 13), Arrangement.spacedBy(u * 6), Alignment.CenterVertically) {
@@ -241,12 +257,20 @@ private fun LcdStrip(shell: Shell, cam: CameraState, modifier: Modifier, u: Dp) 
         Cell("Shutter", shutterText(m.shutterNs ?: cam.shutterNs), u * 50, "Shutter speed", m.shutterNs != null) { shell.sheet = Sheet.MANUAL }
         val ev = cam.ev * cam.evStep
         Cell("EV", if (abs(ev) < .05f) "0.0" else "%+.1f".format(Locale.US, ev), u * 36, "Exposure compensation") { shell.engine.ev(0) }
-        Canvas(Modifier.size(u * 60, u * 30).semantics { contentDescription = "Histogram" }) {
+        Canvas(Modifier.size(u * 60, u * 30).apart().semantics { contentDescription = "Histogram" }) {
             val h = shell.histogram; val w = size.width / h.size
             for (i in h.indices) { val y = max(size.height * h[i].coerceIn(0f, 1f), 1.dp.toPx()); drawRect(Lcd, Offset(i * w, size.height - y), Size(w * .72f, y), alpha = .9f) }
         }
     }
 }
+/** A new value drops into place. */
+@Composable
+private fun Slide(v: String, size: TextUnit) {
+    val y = remember { Animatable(0f) }; var last by remember { mutableStateOf(v) }
+    LaunchedEffect(v) { if (v != last) { last = v; y.snapTo(1f); y.animateTo(0f, spring(.7f, 600f)) } }
+    Label(v, Modifier.graphicsLayer { translationY = y.value * this.size.height * .5f; alpha = 1 - y.value.coerceIn(0f, 1f) * .7f }, size, Lcd, true, Condensed, lines = 1)
+}
+
 /** Warm backlight, fine display lines, and a window reflection that slides with the light. */
 @Composable
 private fun Modifier.glass(shape: Shape): Modifier {

@@ -41,6 +41,10 @@ Run this on your phone after installing the APK. Items marked ★ cannot be prov
 
 **Feel**
 - [ ] ★ Wheel, dial, lens slider, switch, buttons and shutter each feel and sound different.
+- [ ] ★ Tilt the phone slowly: the highlights glide over the wheel, dial and shutter without stutter.
+- [ ] ★ Spin the filter wheel fast: it stays smooth and the filter names slide past.
+- [ ] Tap the left or right end of the wheel: it moves one filter.
+- [ ] Take a photo: the film frame winds on.
 - [ ] Haptics and sounds can each be turned off.
 
 If something fails: `adb logcat -s Kesar`, and send me the lines with the phone's model.

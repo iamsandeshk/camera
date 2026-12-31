@@ -100,7 +100,7 @@ fun FilterWheel(index: Int, count: Int, name: String, modifier: Modifier, u: Dp,
             }
         }) {
         val warm by animateFloatAsState(if (held) 1f else 0f, tween(180), label = "held")
-        Canvas(Modifier.fillMaxSize().padding(u * 4).clip(RoundedCornerShape(u * 10))) { drum(pos.value, (u * 30).toPx(), light.value, warm) }
+        Canvas(Modifier.fillMaxSize().padding(u * 4).apart().clip(RoundedCornerShape(u * 10))) { drum(pos.value, (u * 30).toPx(), light.value, warm) }
         val glow by animateFloatAsState(if (held) 1f else .75f, label = "index")
         Box(Modifier.align(Alignment.TopCenter).size(u * 3, u * 10).background(Amber.copy(alpha = glow), RoundedCornerShape(bottomStart = 2.dp, bottomEnd = 2.dp)))
         Box(Modifier.align(Alignment.BottomCenter).size(u * 3, u * 6).background(Amber.copy(alpha = glow), RoundedCornerShape(topStart = 2.dp, topEnd = 2.dp)))
@@ -210,10 +210,10 @@ fun Shutter(modifier: Modifier, u: Dp, busy: Boolean, counting: Boolean, onFire:
             awaitEachGesture { awaitFirstDown().consume(); goal = 1f; feel.play(Cue.HALF_PRESS); val up = waitForUpOrCancellation(); goal = 0f; if (up != null) { up.consume(); fire() } }
         }, Alignment.Center) {
         val light = LocalLight.current; val hot by animateFloatAsState(if (counting) 1f else 0f, tween(160), label = "counting")
-        Canvas(Modifier.fillMaxSize()) { shutterKey(light.value, down, hot) }
+        Canvas(Modifier.fillMaxSize().apart()) { shutterKey(light.value, down, hot) }
         if (busy || ring > .01f) {
             val spin = rememberInfiniteTransition(label = "spin").animateFloat(0f, 360f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "spin")
-            Canvas(Modifier.fillMaxSize().padding(u * 9)) { drawArc(Amber, spin.value, 80f, false, style = androidx.compose.ui.graphics.drawscope.Stroke((u * 2.6f).toPx(), cap = StrokeCap.Round), alpha = ring) }
+            Canvas(Modifier.fillMaxSize().padding(u * 9).apart()) { drawArc(Amber, spin.value, 80f, false, style = androidx.compose.ui.graphics.drawscope.Stroke((u * 2.6f).toPx(), cap = StrokeCap.Round), alpha = ring) }
         }
     }
 }

@@ -60,13 +60,16 @@ fun DrawScope.lathed(l: Offset, down: Float, c: Offset = center, r: Float = size
 }
 
 @Composable
-fun Modifier.roundKnob(light: Color = Color(0xFF5E636A), down: () -> Float = { 0f }): Modifier { val l = LocalLight.current; return drawBehind { lathed(l.value, down().coerceIn(0f, 1f), light = light) } }
+fun Modifier.roundKnob(light: Color = Color(0xFF5E636A), down: () -> Float = { 0f }): Modifier { val l = LocalLight.current; return apart().drawBehind { lathed(l.value, down().coerceIn(0f, 1f), light = light) } }
+
+/** Its own drawing layer: a part that moves does not redraw its neighbours. */
+fun Modifier.apart() = graphicsLayer { }
 
 /** A polished frame around something set into the body. */
 @Composable
 fun Modifier.trim(corner: Dp, width: Dp): Modifier {
     val light = LocalLight.current
-    return drawBehind {
+    return apart().drawBehind {
         val w = width.toPx(); val l = light.value; val c = corner.toPx()
         drawRoundRect(along(l, center, size.maxDimension / 2, 0f to Color(0xFFA9AFB6), .3f to Color(0xFF54585E), .6f to Color(0xFF1D1F21), 1f to Color(0xFF6A6F75)), Offset(-w, -w), Size(size.width + 2 * w, size.height + 2 * w), CornerRadius(c + w))
         drawRoundRect(Color(0xFF0A0B0C), Offset(-w * .3f, -w * .3f), Size(size.width + w * .6f, size.height + w * .6f), CornerRadius(c + w * .3f))
@@ -80,9 +83,10 @@ private val grain by lazy {
 
 /** Bead-blasted graphite: fine grain and one soft pool of light. */
 @Composable
-fun Modifier.body(): Modifier {
+fun Modifier.body(alone: Boolean = false): Modifier {
     val light = LocalLight.current
-    return drawBehind {
+    // Alone (nothing inside it), it is kept as a finished picture until the light moves.
+    return (if (alone) this.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen } else this).drawBehind {
         val l = light.value
         drawRect(Brush.verticalGradient(0f to Color(0xFF36393D), .5f to Color(0xFF292B2E), 1f to Color(0xFF1D1E20)))
         val at = Offset(size.width * (.5f + l.x * .75f), size.height * (.5f + l.y * .62f))
@@ -105,7 +109,7 @@ private fun gear(c: Offset, tip: Float, root: Float, teeth: Int) = Path().apply 
 
 /** A cut gear with a brushed cap; [turn] in degrees. Only the teeth and the pointer turn, the reflections stay with the light. */
 @Composable
-fun Modifier.gearKnob(teeth: Int, light: State<Offset>, turn: () -> Float): Modifier = drawWithCache {
+fun Modifier.gearKnob(teeth: Int, light: State<Offset>, turn: () -> Float): Modifier = apart().drawWithCache {
     val c = Offset(size.width / 2, size.height / 2); val r = size.minDimension / 2; val root = r * .885f; val path = gear(c, r, root, teeth); val high = r * .15f
     onDrawBehind {
         val l = light.value; val t = turn(); val inner = l.turned(-t)
@@ -154,13 +158,18 @@ fun DrawScope.drum(at: Float, pitch: Float, l: Offset, held: Float) {
         }
         if (f0 < x0) side(x0, f0, shade(a - .8f, .42f * edge)); if (f1 > x1) side(x1, f1, shade(a + .8f, .3f * edge))
         val w1 = x1 - x0; val c = shade(a, edge); val round = CornerRadius(min(w1 * .42f, h * .09f))
-        drawRoundRect(Color(0xFF020202), Offset(x0 - w1 * .04f, top + h * .03f), Size(w1 * 1.08f, bottom - top), round)                  // wall below the crown
-        drawRoundRect(Brush.horizontalGradient(0f to lerp(c, Color.White, .34f * edge), .16f to c, .7f to lerp(c, Color.Black, .16f), 1f to lerp(c, Color.Black, .55f), startX = x0, endX = x1), Offset(x0, top), Size(w1, bottom - top), round)
-        drawRoundRect(Brush.verticalGradient(0f to Color.White.copy(alpha = .62f * edge), .06f to Color.White.copy(alpha = .16f * edge), .11f to Color.Transparent, .86f to Color.Transparent, .93f to Color(0x66000000), 1f to Color(0xCC000000), startY = top, endY = bottom), Offset(x0, top), Size(w1, bottom - top), round)
+        // Plain colours only: a gradient per tooth would mean dozens of new shaders in every frame.
+        val tall = bottom - top; val rim = max(1f, w1 * .1f)
+        drawRoundRect(lerp(c, Color.Black, .55f), Offset(x0, top), Size(w1, tall), round)                                                    // far edge
+        if (w1 > 3f) {
+            drawRoundRect(lerp(c, Color.White, .36f * edge), Offset(x0, top), Size(w1 - rim, tall), round)                                  // near edge
+            drawRoundRect(lerp(c, Color.Black, .1f), Offset(x0 + rim, top + h * .012f), Size(w1 - rim * 2.6f, tall - h * .012f), round)
+            drawRoundRect(c, Offset(x0 + rim, top + h * .012f), Size((w1 - rim * 2.6f) * .62f, tall - h * .012f), round)
+        }
         if (Math.floorMod(k, 20) == 0) { val o = Offset(x0 + w1 * .2f, h * .43f); val z = Size(w1 * .6f, h * .14f); drawOval(Color(0x99000000), o - Offset(0f, h * .012f), z); drawOval(Amber.copy(alpha = edge), o, z) }
     }
     drawRect(Brush.horizontalGradient(0f to Color(0xD9000000), .14f to Color(0x40000000), .3f to Color.Transparent, .7f to Color.Transparent, .86f to Color(0x40000000), 1f to Color(0xD9000000)))
-    drawRect(Brush.verticalGradient(0f to Color(0xB3000000), .16f to Color(0x1A000000), .5f to Color.Transparent, .86f to Color(0x26000000), 1f to Color(0x99000000)))
+    drawRect(Brush.verticalGradient(0f to Color(0x99000000), .05f to Color(0x40FFFFFF), .1f to Color(0x1FFFFFFF), .2f to Color.Transparent, .78f to Color.Transparent, .9f to Color(0x73000000), 1f to Color(0xD9000000)))
     if (held > 0f) drawRect(Brush.radialGradient(listOf(Amber.copy(alpha = .2f * held), Color.Transparent), Offset(mid, h / 2), h * 1.2f))
 }
 
