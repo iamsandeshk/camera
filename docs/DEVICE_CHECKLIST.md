@@ -10,6 +10,7 @@ Run this on your phone after installing the APK. Items marked ★ cannot be prov
 - [ ] ★ The lens slider shows only lenses your phone has (for example .6, 1, 3, 5).
 - [ ] ★ At 3× or 5×, cover the telephoto lens with a finger: the picture goes dark. This proves the real lens is used. In dim light or close up, phones may refuse the telephoto.
 - [ ] Pinch zoom works, and the slider follows.
+- [ ] ★ Switch between front and back camera several times. It should take about a second and never show "isn't responding". (On the slow emulator it did.)
 
 **Taking photos**
 - [ ] ★ Settings → "Now taking" shows the size you expect. With full-sensor mode it is the largest your phone opens to apps.
